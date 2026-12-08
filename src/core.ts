@@ -27,6 +27,7 @@ export interface TokenInfo {
   clientId?: string;
   expiresAt?: Date;
   expired: boolean;
+  appName?: string;
 }
 
 export function expandHome(p: string): string {
@@ -59,7 +60,7 @@ export function tokenInfo(token: string, now = Date.now()): TokenInfo {
     const expiresAt = typeof payload.exp === "number" ? new Date(payload.exp * 1000) : undefined;
     return {
       customerId: payload.customer_id !== undefined ? String(payload.customer_id) : undefined,
-      clientId: typeof payload.clientId === "string" ? payload.clientId : undefined,
+      clientId: [payload.clientId, payload.client_id, payload.azp].find((v) => typeof v === "string"),
       expiresAt,
       expired: expiresAt ? expiresAt.getTime() < now : false,
     };
@@ -68,16 +69,28 @@ export function tokenInfo(token: string, now = Date.now()): TokenInfo {
   }
 }
 
-export function banner(name: string, p: Profile, info: TokenInfo): string {
-  const zone = p.zone.toUpperCase();
+export function appNamesPath(): string {
+  return join(homedir(), ".exolve-api-mcp", "app-names.json");
+}
+
+export function readAppNames(path = appNamesPath()): Record<string, string> {
+  try { return JSON.parse(readFileSync(path, "utf8")); } catch { return {}; }
+}
+
+/** Application name: explicit profile.appName wins, otherwise the local cache keyed by the application UUID from the token. */
+export function withAppName(p: Profile, info: TokenInfo, names = readAppNames()): TokenInfo {
+  return { ...info, appName: p.appName ?? (info.clientId ? names[info.clientId] : undefined) };
+}
+
+export function banner(p: Profile, info: TokenInfo): string {
   const mode = p.zone === "prod" ? (prodWritable(p) ? " · ЗАПИСЬ РАЗРЕШЕНА" : " · только чтение") : "";
   const warn = p.zone === "prod" ? "⚠ " : "";
   const exp = info.expired ? " · токен истёк" : "";
-  return `${warn}exolve-api-mcp: стенд ${zone} · профиль ${name} · customer ${info.customerId ?? "?"}${p.appName ? ` · ${p.appName}` : ""}${mode}${exp}`;
+  return `${warn}exolve-api-mcp: стенд ${p.zone.toUpperCase()} · customer ${info.customerId ?? "?"} · ${info.appName ?? "приложение не определено"}${mode}${exp}`;
 }
 
 export function shortBanner(p: Profile, info: TokenInfo): string {
-  return `[${p.zone.toUpperCase()} · customer ${info.customerId ?? "?"}${p.appName ? ` · ${p.appName}` : ""}]`;
+  return `[${p.zone.toUpperCase()} · ${info.customerId ?? "?"} · ${info.appName ?? "app ?"}]`;
 }
 
 export function prodWritable(p: Profile): boolean {

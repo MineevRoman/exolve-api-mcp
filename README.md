@@ -19,7 +19,13 @@ Config `~/.exolve-api-mcp.json` (see `config.example.json`; never commit it):
 { "pinned": "test", "profiles": { "test": { "zone": "test", "baseUrl": "https://api.example.test", "tokenFile": "~/.secrets/exolve-test.jwt" } } }
 ```
 
-`appName` is optional: the token carries only the application UUID, so the name shown after the customer id is taken from this field.
+The banner shows `zone · customer · application name`. A token carries only the application UUID, so the name is looked up once with a web-user token (an application token cannot list applications) and cached locally:
+
+```sh
+exolve-api-mcp resolve-names --profile test --web-token-file ~/.secrets/web-token.txt
+```
+
+The web token is read once and never stored; only `uuid -> name` goes to `~/.exolve-api-mcp/app-names.json`. A profile may also set `appName` to override the cache.
 
 Options: `--config <path>`, `--profile <name>`, `--lock` (disable `use_profile`).
 

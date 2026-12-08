@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { banner, explainFetchError, guard, redact, shortBanner, tokenInfo, type Profile } from "./core.js";
+import { banner, explainFetchError, guard, redact, shortBanner, tokenInfo, withAppName, type Profile } from "./core.js";
 
 const mk = (zone: Profile["zone"], extra: Partial<Profile> = {}): Profile => ({ zone, baseUrl: "x", tokenFile: "y", ...extra });
 const jwt = (payload: object) => `h.${Buffer.from(JSON.stringify(payload)).toString("base64url")}.s`;
@@ -40,14 +40,25 @@ test("redact masks token and JWT-shaped strings", () => {
   assert.ok(redact("x eyJhbGciOiJIUzI1.eyJzdWIiOiIxMjM0.abc", []).includes("***"));
 });
 
-test("banner shows appName after customer, never uuid or expiry", () => {
-  const info = tokenInfo(jwt({ customer_id: 7, clientId: "uuid-secret-ish", exp: 4102444800 }));
-  const b = banner("p", mk("test", { appName: "MyApp" }), info);
-  assert.match(b, /customer 7 · MyApp/);
-  assert.ok(!b.includes("uuid-secret-ish") && !b.includes("2100"));
-  assert.equal(shortBanner(mk("pp", { appName: "MyApp" }), info), "[PP · customer 7 · MyApp]");
+test("banner: zone, customer, app name; no profile name, uuid or expiry", () => {
+  const raw = tokenInfo(jwt({ customer_id: 7, clientId: "uuid-1", exp: 4102444800 }));
+  const info = withAppName(mk("test"), raw, { "uuid-1": "MyApp" });
+  const b = banner(mk("test"), info);
+  assert.equal(b, "exolve-api-mcp: стенд TEST · customer 7 · MyApp");
+  assert.ok(!b.includes("uuid-1") && !b.includes("2100"));
+  assert.equal(shortBanner(mk("pp"), info), "[PP · 7 · MyApp]");
+  assert.match(banner(mk("test"), raw), /приложение не определено/);
+});
+test("profile.appName overrides cache", () => {
+  const raw = tokenInfo(jwt({ customer_id: 7, clientId: "uuid-1" }));
+  assert.equal(withAppName(mk("test", { appName: "Pinned" }), raw, { "uuid-1": "Cached" }).appName, "Pinned");
 });
 test("explainFetchError gives a readable reason", () => {
   assert.match(explainFetchError(Object.assign(new Error("fetch failed"), { cause: { code: "ENOTFOUND" } })), /ENOTFOUND/);
   assert.match(explainFetchError(Object.assign(new Error("x"), { name: "TimeoutError" })), /таймаут/);
+});
+test("client uuid is read from clientId, client_id or azp", () => {
+  assert.equal(tokenInfo(jwt({ client_id: "a" })).clientId, "a");
+  assert.equal(tokenInfo(jwt({ azp: "b" })).clientId, "b");
+  assert.equal(tokenInfo(jwt({ clientId: "c", azp: "b" })).clientId, "c");
 });

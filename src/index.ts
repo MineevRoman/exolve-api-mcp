@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 import { fileURLToPath } from "node:url";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
 import {
-  banner, defaultConfigPath, explainFetchError, guard, loadCatalog, loadConfig, normalizeMethod, readToken, redact,
-  shortBanner, tokenInfo, type Config, type Risk,
+  appNamesPath, banner, defaultConfigPath, explainFetchError, expandHome, guard, loadCatalog, loadConfig, normalizeMethod, readAppNames, readToken, redact,
+  shortBanner, tokenInfo, withAppName, type Config, type Risk,
 } from "./core.js";
 
 const VERSION = "0.1.0";
@@ -28,7 +29,7 @@ function statusLine(cfg: Config, name: string): string {
   const p = cfg.profiles[name];
   let token = "";
   try { token = readToken(p); } catch (e) { return `exolve-api-mcp: профиль ${name} (${p.zone.toUpperCase()}) — токен не читается: ${(e as Error).message}`; }
-  return banner(name, p, tokenInfo(token));
+  return banner(p, withAppName(p, tokenInfo(token)));
 }
 
 // CLI: `exolve-api-mcp status [--hook]`
@@ -44,6 +45,36 @@ if (args[0] === "status") {
   process.exit(0);
 }
 
+// CLI: `exolve-api-mcp resolve-names --web-token-file <file> [--profile <name>]`
+// An application token cannot list applications, a web-user token can. The web token is read once and never stored;
+// only the uuid -> name map is cached in ~/.exolve-api-mcp/app-names.json.
+if (args[0] === "resolve-names") {
+  const file = opt("--web-token-file");
+  if (!file) { console.error("Нужен --web-token-file <файл с токеном веб-пользователя>"); process.exit(2); }
+  const c = loadConfig(configPath);
+  const prof = c.profiles[startName(c)];
+  const webToken = readFileSync(expandHome(file), "utf8").trim();
+  try {
+    const res = await fetch(`${prof.baseUrl.replace(/\/+$/, "")}/application/v1/GetList`, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${webToken}` },
+      body: "{}",
+      signal: AbortSignal.timeout(15_000),
+    });
+    const j = JSON.parse(await res.text()) as { applications?: { application_uuid: string; application_name: string }[]; error?: string };
+    if (!res.ok || !j.applications) throw new Error(redact(`HTTP ${res.status}: ${j.error ?? "нет списка приложений"}`, [webToken]));
+    const names = readAppNames();
+    for (const a of j.applications) names[a.application_uuid] = a.application_name;
+    mkdirSync(dirname(appNamesPath()), { recursive: true });
+    writeFileSync(appNamesPath(), JSON.stringify(names, null, 2));
+    console.log(`Записано приложений: ${j.applications.length} (${j.applications.map((a) => a.application_name).join(", ")})`);
+  } catch (e) {
+    console.error(`Не удалось получить список: ${redact(explainFetchError(e), [webToken])}`);
+    process.exit(1);
+  }
+  process.exit(0);
+}
+
 const cfg = loadConfig(configPath);
 let current = startName(cfg);
 const locked = args.includes("--lock");
@@ -53,7 +84,7 @@ const catalog = loadCatalog(join(here, "..", "catalog.public.json"));
 function cur() {
   const profile = cfg.profiles[current];
   const token = readToken(profile);
-  const info = tokenInfo(token);
+  const info = withAppName(profile, tokenInfo(token));
   return { profile, token, info };
 }
 const text = (s: string) => ({ content: [{ type: "text" as const, text: s }] });
@@ -71,7 +102,7 @@ const server = new McpServer(
 
 server.tool("current_profile", "Показать закреплённый профиль: стенд, customer, приложение, срок токена.", {}, async () => {
   const { profile, info } = cur();
-  return text(banner(current, profile, info) + `\nДоступные профили: ${Object.keys(cfg.profiles).join(", ")}${locked ? "\n(смена профиля заблокирована --lock)" : ""}`);
+  return text(banner(profile, info) + `\nДоступные профили: ${Object.keys(cfg.profiles).join(", ")}${locked ? "\n(смена профиля заблокирована --lock)" : ""}`);
 });
 
 server.tool(
