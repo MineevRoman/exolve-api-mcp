@@ -73,3 +73,9 @@ test("merge: docs description wins, own description becomes a note", () => {
   assert.equal(m["a/v1/X"].note, "проверено на test");
   assert.equal(mergeCatalog({ "a/v1/Y": { risk: "read", description: "своё" } }, {}, {})["a/v1/Y"].description, "своё");
 });
+
+test("merge: own note is kept when the documentation does not cover the method", () => {
+  const m = mergeCatalog({}, {}, { "a/v1/Z": { risk: "read", description: "из proto", note: "проверено на test" } });
+  assert.equal(m["a/v1/Z"].description, "из proto");
+  assert.equal(m["a/v1/Z"].note, "проверено на test");
+});

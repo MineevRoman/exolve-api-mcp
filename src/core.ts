@@ -158,7 +158,7 @@ export function mergeCatalog(
       risk: l?.risk ?? p?.risk ?? d?.risk ?? "write",
       http: l?.http ?? d?.http ?? p?.http,
       description: d?.description || own,
-      note: d?.description && own && own !== d.description ? own : undefined,
+      note: d?.description && own && own !== d.description ? own : (l?.note ?? p?.note),
     };
   }
   return out;

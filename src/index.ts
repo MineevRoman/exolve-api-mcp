@@ -11,7 +11,7 @@ import {
   shortBanner, tokenInfo, withAppName, type Config, type Risk,
 } from "./core.js";
 
-const VERSION = "0.2.1";
+const VERSION = "0.2.2";
 const args = process.argv.slice(2);
 const opt = (name: string) => {
   const i = args.indexOf(name);
