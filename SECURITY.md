@@ -1,5 +1,14 @@
-# Security
+# Безопасность
 
-Report vulnerabilities privately via GitHub Security Advisories on this repository.
+О найденных уязвимостях сообщайте приватно через GitHub Security Advisories этого репозитория, не открывайте публичный issue.
 
-Design rules: no secrets in the repo, tokens read from local files, masked in output, no telemetry, no install scripts, only the configured `baseUrl` is contacted.
+## Принципы
+
+- В репозитории нет секретов; токены читаются из локальных файлов, на которые указывает конфиг.
+- Токены и строки, похожие на JWT, маскируются в выводе.
+- Телеметрии нет, скриптов установки нет, сеть используется только для адреса `baseUrl` выбранного профиля.
+- Платные действия требуют явного подтверждения, прод по умолчанию только для чтения, запросы на запись не повторяются.
+
+## Что не относится к уязвимостям
+
+Вызовы платных или изменяющих методов, которые пользователь или агент подтвердил (`confirm:true`), работают как задумано.

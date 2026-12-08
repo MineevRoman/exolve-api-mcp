@@ -1,47 +1,112 @@
 # exolve-api-mcp
 
-Unofficial MCP server for the [MTS Exolve](https://docs.exolve.ru) public API. Not affiliated with or endorsed by MTS.
+Неофициальный MCP-сервер для публичного API [МТС Exolve](https://docs.exolve.ru). С МТС не связан и ею не одобрен.
 
-- **Pinned profile** = zone (test / pp / prod) + customer + token. Every call goes to the pinned profile; the zone cannot be passed per call.
-- **Always visible zone**: a banner `[TEST · customer 123]` is the first line of every tool answer, and `exolve-api-mcp status --hook` prints it to the user at session start.
-- **Guards**: paid methods need `confirm:true`; prod is read-only unless the profile has `"readOnly": false` **and** the server is started with `EXOLVE_ALLOW_PROD=1`; unknown methods count as `write`; write requests are never retried.
-- **Secrets stay local**: tokens live in files you point to, are decoded locally (only the customer id is shown) and are masked in all output.
+Сервер даёт ИИ-агенту (Claude Code, Codex и другим клиентам MCP) вызывать методы API Exolve, при этом человек всегда видит, **на каком стенде и под каким кастомером и приложением** выполняются запросы, а платные действия не уходят без подтверждения.
 
-## Install
+## Возможности
+
+- **Закреплённый профиль.** Профиль — это стенд (`test`, `pp`, `prod`) + токен. Все вызовы идут на закреплённый профиль. Стенд в самом вызове указать нельзя, сменить его можно только отдельной командой с подтверждением.
+- **Плашка стенда всегда на виду.** В начале сессии пользователю выводится строка `стенд TEST · customer 123 · MyApp`. Первой строкой каждого ответа инструмента стоит короткая плашка `[TEST · 123 · MyApp]`.
+- **Защита платных действий.** Платные методы требуют `confirm:true`. Прод по умолчанию только для чтения. Неизвестный метод считается изменяющим. Запросы на запись никогда не повторяются автоматически.
+- **Каталог методов.** Каждый метод размечен как `read`, `write` или `paid` и имеет глагол HTTP (`POST` или `GET`). Каталог можно дополнять своими методами.
+- **Секреты остаются у вас.** Токены лежат в файлах, на которые указывает конфиг. В плашке показывается только номер кастомера и название приложения. Токен маскируется в любом выводе.
+
+## Требования
+
+- Node.js 20 или новее (проверялось на 22).
+- Токен API Exolve нужного стенда (токен приложения). Для определения названий приложений дополнительно нужен токен веб-пользователя, см. [Названия приложений](#названия-приложений).
+
+## Установка
+
+Пакета в npm пока нет, ставится из исходников:
 
 ```sh
-npm i -g exolve-api-mcp   # or: npx -y exolve-api-mcp
+git clone https://github.com/MineevRoman/exolve-api-mcp.git
+cd exolve-api-mcp
+npm install
+npm run build
+npm i -g .
 ```
 
-Config `~/.exolve-api-mcp.json` (see `config.example.json`; never commit it):
+Проверка: `exolve-api-mcp status` напечатает текущий профиль (после настройки конфига).
+
+## Настройка
+
+Конфиг лежит в `~/.exolve-api-mcp.json`. Другой путь задаётся параметром `--config <путь>` или переменной окружения `EXOLVE_API_MCP_CONFIG`. **Конфиг и файлы с токенами никогда не коммитьте.**
 
 ```json
-{ "pinned": "test", "profiles": { "test": { "zone": "test", "baseUrl": "https://api.example.test", "tokenFile": "~/.secrets/exolve-test.jwt" } } }
+{
+  "pinned": "test",
+  "profiles": {
+    "test": {
+      "zone": "test",
+      "baseUrl": "https://api.example.test",
+      "tokenFile": "~/.secrets/exolve-test.jwt"
+    },
+    "prod": {
+      "zone": "prod",
+      "baseUrl": "https://api.exolve.ru",
+      "tokenFile": "~/.secrets/exolve-prod.jwt",
+      "readOnly": true
+    }
+  }
+}
 ```
 
-The banner shows `zone · customer · application name`. A token carries only the application UUID, so the name is looked up once with a web-user token (an application token cannot list applications) and cached locally:
+| Поле профиля | Назначение |
+|---|---|
+| `zone` | `test`, `pp` или `prod`. От него зависят правила защиты. |
+| `baseUrl` | Базовый адрес API без завершающего `/`. |
+| `tokenFile` | Путь к файлу с токеном (JWT). `~` раскрывается в домашний каталог. |
+| `readOnly` | Только для `prod`. Чтобы разрешить запись, нужно `false` **и** запуск сервера с `EXOLVE_ALLOW_PROD=1`. |
+| `appName` | Необязательно. Название приложения для плашки, перекрывает кэш. |
+
+Поле `pinned` задаёт профиль по умолчанию. Если его нет, берётся первый.
+
+Параметры запуска сервера:
+
+| Параметр | Действие |
+|---|---|
+| `--config <путь>` | Файл конфига. |
+| `--profile <имя>` | Профиль на эту сессию вместо `pinned`. |
+| `--lock` | Запретить смену профиля инструментом `use_profile`. |
+
+## Названия приложений
+
+В токене приложения хранится только UUID приложения, названия там нет. Название отдают методы `application/v1/GetList` и `GetInfo`, но только по **токену веб-пользователя** (токен приложения получает отказ). Поэтому название узнаётся один раз и кэшируется:
 
 ```sh
 exolve-api-mcp resolve-names --profile test --web-token-file ~/.secrets/web-token.txt
 ```
 
-The web token is read once and never stored; only `uuid -> name` goes to `~/.exolve-api-mcp/app-names.json`. A profile may also set `appName` to override the cache.
+Команда запрашивает список приложений кастомера и записывает пары «UUID → название» в `~/.exolve-api-mcp/app-names.json`. Сам веб-токен нигде не сохраняется, файл с ним после выполнения можно удалить. Если приложения нет в кэше, плашка покажет «приложение не определено».
 
-Options: `--config <path>`, `--profile <name>`, `--lock` (disable `use_profile`).
+Веб-токен виден только приложениям своего кастомера: чужие UUID вернут «does not exist».
 
-## Claude Code
+## Подключение к клиентам
+
+### Claude Code
 
 ```sh
-claude mcp add exolve-api -- exolve-api-mcp
+claude mcp add --scope user exolve-api -- exolve-api-mcp
 ```
 
-Show the zone to the user at session start (`.claude/settings.json`):
+Чтобы пользователь видел стенд при запуске сессии, добавьте хук в `~/.claude/settings.json`:
 
 ```json
-{ "hooks": { "SessionStart": [ { "hooks": [ { "type": "command", "command": "exolve-api-mcp status --hook" } ] } ] } }
+{
+  "hooks": {
+    "SessionStart": [
+      { "hooks": [ { "type": "command", "command": "exolve-api-mcp status --hook" } ] }
+    ]
+  }
+}
 ```
 
-## Codex
+Команда выводит JSON с полем `systemMessage`, Claude Code показывает его пользователю напрямую, без участия агента. Для `prod` строка начинается с `⚠` и содержит режим («только чтение» или «ЗАПИСЬ РАЗРЕШЕНА»).
+
+### Codex
 
 `~/.codex/config.toml`:
 
@@ -50,13 +115,110 @@ Show the zone to the user at session start (`.claude/settings.json`):
 command = "exolve-api-mcp"
 ```
 
-Add to `AGENTS.md`: *"Before the first exolve-api call, run `current_profile` and tell the user the zone and customer. Repeat them when asking to confirm a paid call."*
+Добавьте в `AGENTS.md`:
 
-## Tools
+> Перед первым вызовом exolve-api вызови `current_profile` и назови пользователю стенд и customer. Перед каждым платным вызовом повтори их в вопросе на подтверждение.
 
-`current_profile`, `use_profile`, `list_methods`, `describe_method`, `call_method`.
-Methods are classified `read | write | paid` in `catalog.public.json`. Extra private methods can be added in `~/.exolve-api-mcp/catalog.local.json` (same format, stays on your machine).
+Хука со сообщением пользователю в Codex может не быть (зависит от версии), но плашка в начале каждого ответа инструмента остаётся.
 
-## Disclaimer
+## Инструменты
 
-Use at your own risk. Paid methods can spend real money on your account.
+| Инструмент | Что делает |
+|---|---|
+| `current_profile` | Показывает закреплённый профиль и список доступных. |
+| `use_profile` | Меняет профиль. Нужен `confirm:true`; в ответе старый и новый профиль. Отключается `--lock`. |
+| `list_methods` | Список методов каталога с классом риска; необязательный фильтр `query`. |
+| `describe_method` | Описание метода, риск, глагол и пример тела запроса. |
+| `call_method` | Вызывает метод. Параметры: `method`, `body` (объект), `confirm`. |
+
+Инструкции самого сервера просят агента в начале работы вызвать `current_profile`, назвать пользователю стенд и кастомера, не убирать плашку при пересказе и повторять стенд в вопросе о платном вызове.
+
+### Примеры
+
+```text
+call_method { "method": "messaging/v1/GetList", "body": { "limit": 10 } }
+call_method { "method": "messaging/v1/GetReceiverRegions" }         // GET, идёт без тела
+call_method { "method": "messaging/v1/SendSMS",
+              "body": { "number": "SENDER", "destination": "79990000000", "text": "test" },
+              "confirm": true }                                      // платный: только после «да» пользователя
+```
+
+Ответ всегда начинается с плашки и реального глагола:
+
+```text
+[TEST · 123 · MyApp]
+GET /messaging/v1/GetReceiverRegions → HTTP 200
+{"regions":[…]}
+```
+
+## Каталог методов и правила защиты
+
+Каталог собирается из двух файлов:
+
+1. `catalog.public.json` в репозитории — только методы публичного API.
+2. `~/.exolve-api-mcp/catalog.local.json` — ваши дополнения. Файл не коммитится; значения из него перекрывают публичные.
+
+Формат записи:
+
+```json
+{
+  "methods": {
+    "messaging/v1/GetReceiverRegions": { "risk": "read", "http": "GET", "description": "Регионы получателей.", "example": {} },
+    "messaging/v1/SendSMS": { "risk": "paid", "description": "Отправить SMS.", "example": { "number": "SENDER", "destination": "79990000000", "text": "test" } }
+  }
+}
+```
+
+`risk` — `read`, `write` или `paid`. `http` — `GET` или `POST` (по умолчанию `POST`). Для `GET` параметры из `body` уходят в строку запроса (только простые значения), для `POST` — в JSON-тело.
+
+Решение «пропустить или отклонить» принимается так:
+
+| Условие | Результат |
+|---|---|
+| Токен истёк | Отклонено |
+| `prod`, метод не `read`, не включена запись | Отклонено |
+| `paid` без `confirm:true` | Отклонено |
+| `write` не на `test` без `confirm:true` | Отклонено |
+| Метода нет в каталоге | Считается `write` |
+| Путь метода не из латиницы, цифр, `_` и `/` (например `../admin`) | Отклонено |
+
+Другие свойства вызовов: таймаут 15 секунд, автоматических повторов нет (повтор платной отправки мог бы продублировать её), ответ длиннее 20 000 символов обрезается.
+
+Чтобы включить запись на `prod`, нужны оба условия: `"readOnly": false` в профиле и переменная `EXOLVE_ALLOW_PROD=1` у процесса сервера. Делайте это осознанно.
+
+## Безопасность
+
+- В репозитории нет токенов, внутренних адресов и номеров кастомеров. `.gitignore` исключает `*.jwt`, `*.pem`, `.env*`, `*.local.json`.
+- Из токена локально читаются только номер кастомера, UUID приложения и срок действия (подпись не проверяется, сеть не используется). В плашке выводятся кастомер и название приложения.
+- Токен и строки, похожие на JWT, маскируются в ответах и сообщениях об ошибках.
+- Телеметрии нет, скриптов установки (`postinstall`) нет. Сервер обращается только к `baseUrl` из профиля.
+- О найденных уязвимостях сообщайте приватно, см. [SECURITY.md](SECURITY.md).
+
+## Решение проблем
+
+| Симптом | Причина и решение |
+|---|---|
+| `имя хоста не найдено (ENOTFOUND)` | Недоступен DNS или VPN внутреннего стенда. |
+| `таймаут 15 с` | Сервер не ответил. Проверьте сеть и адрес. |
+| `ошибка сертификата (CERT_…)` | Внутренний сертификат стенда. Для Node укажите корневой: `NODE_EXTRA_CA_CERTS=<путь к .pem>`. |
+| HTTP 404 на метод, который должен быть | Метод может быть GET-ным. Добавьте в каталог `"http": "GET"`. Если и так не работает, метод не развёрнут на этом стенде. |
+| HTTP 401 `invalid token` / `method expects a web token` | Метод требует токен веб-пользователя, токеном приложения не вызывается. |
+| `Токен истёк` | Выпустите новый токен и замените файл из `tokenFile`. |
+| Плашка «приложение не определено» | Выполните `resolve-names` или задайте `appName` в профиле. |
+| Сервер не видит новый конфиг | Конфиг читается при старте. Перезапустите клиент. |
+
+## Разработка
+
+```sh
+npm install
+npm run build   # tsc → dist/
+npm test        # сборка и юнит-тесты (node --test)
+```
+
+Структура: `src/core.ts` — профили, защита, плашки, сборка запроса; `src/index.ts` — MCP-сервер и CLI (`status`, `resolve-names`); `src/core.test.ts` — тесты.
+
+## Отказ от ответственности
+
+Используйте на свой риск. Платные методы расходуют деньги на вашем аккаунте Exolve, а изменяющие меняют ваши данные. Автор не отвечает за последствия вызовов, в том числе совершённых ИИ-агентом.
+
+Лицензия: MIT, см. [LICENSE](LICENSE).
