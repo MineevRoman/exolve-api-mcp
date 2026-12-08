@@ -66,3 +66,10 @@ test("merge: risk from local > public > docs, verb from docs", () => {
   assert.equal(m["a/v1/X"].description, "docs");
   assert.equal(m["a/v1/Y"].risk, "read");
 });
+
+test("merge: docs description wins, own description becomes a note", () => {
+  const m = mergeCatalog({}, { "a/v1/X": { risk: "read", description: "из доки" } }, { "a/v1/X": { risk: "read", description: "проверено на test" } });
+  assert.equal(m["a/v1/X"].description, "из доки");
+  assert.equal(m["a/v1/X"].note, "проверено на test");
+  assert.equal(mergeCatalog({ "a/v1/Y": { risk: "read", description: "своё" } }, {}, {})["a/v1/Y"].description, "своё");
+});

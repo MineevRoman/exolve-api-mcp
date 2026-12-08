@@ -28,6 +28,8 @@ export interface CatalogEntry {
   docUrl?: string;
   params?: { name: string; type: string; required: boolean; description: string; group?: string }[];
   response?: unknown;
+  /** Own description from the public or local catalog when the documentation also has one. */
+  note?: string;
 }
 export interface TokenInfo {
   customerId?: string;
@@ -149,10 +151,14 @@ export function mergeCatalog(
   const out: Record<string, CatalogEntry> = {};
   for (const m of new Set([...Object.keys(pub), ...Object.keys(docs), ...Object.keys(local)])) {
     const p = pub[m], d = docs[m], l = local[m];
+    // Documentation text describes the method; a local/public description next to it is kept as a note.
+    const own = l?.description ?? p?.description;
     out[m] = {
       ...p, ...d, ...l,
       risk: l?.risk ?? p?.risk ?? d?.risk ?? "write",
       http: l?.http ?? d?.http ?? p?.http,
+      description: d?.description || own,
+      note: d?.description && own && own !== d.description ? own : undefined,
     };
   }
   return out;

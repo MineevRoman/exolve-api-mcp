@@ -11,7 +11,7 @@ import {
   shortBanner, tokenInfo, withAppName, type Config, type Risk,
 } from "./core.js";
 
-const VERSION = "0.2.0";
+const VERSION = "0.2.1";
 const args = process.argv.slice(2);
 const opt = (name: string) => {
   const i = args.indexOf(name);
@@ -164,6 +164,7 @@ server.tool(
     if (!e) return text(`${shortBanner(profile, info)}\nМетода ${m} нет в каталоге (при вызове будет считаться risk=write).`);
     const lines = [`${shortBanner(profile, info)}`, `${e.http ?? "POST"} ${m} [${e.risk}]${e.title ? ` — ${e.title}` : ""}`];
     if (e.description) lines.push(e.description);
+    if (e.note) lines.push(`Заметка: ${e.note}`);
     if (e.params?.length) {
       lines.push("Параметры:");
       for (const p of e.params) lines.push(`  ${p.required ? "*" : " "} ${p.group ? `${p.group}.` : ""}${p.name}: ${p.type} — ${p.description}`);

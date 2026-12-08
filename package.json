@@ -1,6 +1,6 @@
 {
   "name": "exolve-api-mcp",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Unofficial MCP server for the MTS Exolve public API with pinned zone/customer profiles, paid-action guards and synced API docs",
   "license": "MIT",
   "author": "MineevRoman",
