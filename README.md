@@ -1,6 +1,8 @@
 # exolve-api-mcp
 
-Неофициальный MCP-сервер для публичного API [МТС Exolve](https://docs.exolve.ru). С МТС не связан и ею не одобрен.
+[![npm](https://img.shields.io/npm/v/exolve-api-mcp)](https://www.npmjs.com/package/exolve-api-mcp)
+
+Неофициальный MCP-сервер для публичного API [МТС Exolve](https://exolve.ru/docs/ru/). С МТС не связан и ею не одобрен.
 
 Сервер даёт ИИ-агенту (Claude Code, Codex и другим клиентам MCP) вызывать методы API Exolve, при этом человек всегда видит, **на каком стенде и под каким кастомером и приложением** выполняются запросы, а платные действия не уходят без подтверждения.
 
@@ -16,6 +18,83 @@
 
 - Node.js 20 или новее (проверялось на 22).
 - Токен API Exolve нужного стенда (токен приложения). Для определения названий приложений дополнительно нужен токен веб-пользователя, см. [Названия приложений](#названия-приложений).
+
+## Быстрый старт
+
+1. **Установите пакет:**
+
+   ```sh
+   npm install -g exolve-api-mcp
+   ```
+
+2. **Положите токен в файл.** Токен приложения берётся в личном кабинете Exolve: приложение → «API-ключ» ([инструкция](https://exolve.ru/docs/ru/instructions/getting-api-key/)). Сохраните его одной строкой, например в `~/.secrets/exolve-prod.jwt`. Файл держите вне любых репозиториев.
+
+3. **Создайте конфиг** `~/.exolve-api-mcp.json` (на Windows — `C:\Users\<вы>\.exolve-api-mcp.json`):
+
+   ```json
+   {
+     "pinned": "prod",
+     "profiles": {
+       "prod": { "zone": "prod", "baseUrl": "https://api.exolve.ru", "tokenFile": "~/.secrets/exolve-prod.jwt", "readOnly": true }
+     }
+   }
+   ```
+
+   Пример со всеми полями лежит в пакете: `config.example.json`. Описание полей — в разделе [Настройка](#настройка).
+
+4. **Проверьте:**
+
+   ```sh
+   exolve-api-mcp status
+   # exolve-api-mcp: стенд PROD · customer 12345 · приложение не определено · только чтение
+   ```
+
+5. **Скачайте документацию** для агента (параметры, примеры, инструкции):
+
+   ```sh
+   exolve-api-mcp sync-docs
+   ```
+
+6. **Подключите к клиенту:**
+
+   ```sh
+   claude mcp add --scope user exolve-api -- exolve-api-mcp      # Claude Code
+   ```
+
+   Для Codex и хука с плашкой стенда см. [Подключение к клиентам](#подключение-к-клиентам). После подключения перезапустите клиент и попросите агента: «покажи текущий профиль exolve».
+
+### Где что лежит
+
+| Путь | Что это | Кто создаёт |
+|---|---|---|
+| `~/.exolve-api-mcp.json` | Конфиг: профили, закреплённый профиль | Вы |
+| файлы из `tokenFile` (например `~/.secrets/*.jwt`) | Токены приложений | Вы |
+| `~/.exolve-api-mcp/catalog.docs.json` | Документация Exolve: методы, параметры, примеры, инструкции | `exolve-api-mcp sync-docs` |
+| `~/.exolve-api-mcp/catalog.local.json` | Ваши методы и переопределения риска | Вы (необязательно) |
+| `~/.exolve-api-mcp/app-names.json` | Кэш «UUID приложения → название» для плашки | `exolve-api-mcp resolve-names` |
+| `~/.claude/settings.json` | Хук, показывающий стенд при старте сессии Claude Code | Вы (необязательно) |
+| `~/.codex/config.toml` | Подключение сервера к Codex | Вы |
+
+`~` — домашний каталог (`C:\Users\<вы>` на Windows).
+
+### Команды
+
+| Команда | Что делает |
+|---|---|
+| `exolve-api-mcp` | Запускает MCP-сервер (stdio). Так его вызывает клиент. |
+| `exolve-api-mcp status [--hook]` | Печатает стенд, кастомера и приложение закреплённого профиля; `--hook` — в формате хука Claude Code. |
+| `exolve-api-mcp sync-docs` | Скачивает документацию в `~/.exolve-api-mcp/catalog.docs.json`. |
+| `exolve-api-mcp resolve-names --web-token-file <файл> [--profile <имя>]` | Запоминает названия приложений для плашки. |
+
+Общие параметры: `--config <путь>`, `--profile <имя>`, `--lock` (см. [Настройка](#настройка)).
+
+### Обновление и удаление
+
+```sh
+npm install -g exolve-api-mcp@latest   # обновить, затем перезапустить клиент
+exolve-api-mcp sync-docs               # обновить документацию
+npm uninstall -g exolve-api-mcp        # удалить; конфиг и ~/.exolve-api-mcp удаляются вручную
+```
 
 ## Установка
 
