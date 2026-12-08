@@ -1,0 +1,16 @@
+{
+  "pinned": "example-test",
+  "profiles": {
+    "example-test": {
+      "zone": "test",
+      "baseUrl": "https://api.example.test",
+      "tokenFile": "~/.secrets/exolve-test.jwt"
+    },
+    "example-prod": {
+      "zone": "prod",
+      "baseUrl": "https://api.exolve.ru",
+      "tokenFile": "~/.secrets/exolve-prod.jwt",
+      "readOnly": true
+    }
+  }
+}

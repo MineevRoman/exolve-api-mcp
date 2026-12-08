@@ -1,0 +1,8 @@
+node_modules/
+dist/
+*.jwt
+*.pem
+.env
+.env.*
+*.local.json
+.exolve-api-mcp*

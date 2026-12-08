@@ -1,0 +1,11 @@
+{
+  "_note": "Methods of the public Exolve API. Verify against https://docs.exolve.ru before publishing. risk: read | write | paid",
+  "methods": {
+    "messaging/v1/SendSMS": { "risk": "paid", "description": "Send an SMS.", "example": { "number": "SENDER", "destination": "79990000000", "text": "test" } },
+    "messaging/v1/GetList": { "risk": "read", "description": "List messages.", "example": { "limit": 10 } },
+    "messaging/v1/GetCount": { "risk": "read", "description": "Count messages.", "example": {} },
+    "call/v1/MakeCallback": { "risk": "paid", "description": "Make a callback call.", "example": {} },
+    "call/v1/GetInfo": { "risk": "read", "description": "Call info.", "example": {} },
+    "application/v1/GetList": { "risk": "read", "description": "List applications.", "example": {} }
+  }
+}
