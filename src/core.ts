@@ -23,6 +23,11 @@ export interface CatalogEntry {
   http?: "GET" | "POST";
   description?: string;
   example?: unknown;
+  /** Filled from the documentation by `sync-docs`. */
+  title?: string;
+  docUrl?: string;
+  params?: { name: string; type: string; required: boolean; description: string; group?: string }[];
+  response?: unknown;
 }
 export interface TokenInfo {
   customerId?: string;
@@ -126,11 +131,36 @@ export function guard(p: Profile, risk: Risk, confirm: boolean, expired: boolean
   return { allowed: true };
 }
 
-export function loadCatalog(publicPath: string): Record<string, CatalogEntry> {
-  const cat = JSON.parse(readFileSync(publicPath, "utf8")).methods as Record<string, CatalogEntry>;
+export function docsPath(): string {
+  return join(homedir(), ".exolve-api-mcp", "catalog.docs.json");
+}
+
+const readMethods = (path: string): Record<string, CatalogEntry> =>
+  existsSync(path) ? (JSON.parse(readFileSync(path, "utf8")).methods ?? {}) : {};
+
+/**
+ * Catalog = public file in the repo + documentation synced by `sync-docs` + the user's local file.
+ * Documentation fills descriptions, parameters and examples and is authoritative for the HTTP verb;
+ * the risk class comes from the local file, then the public file, then the documentation heuristic.
+ */
+export function mergeCatalog(
+  pub: Record<string, CatalogEntry>, docs: Record<string, CatalogEntry>, local: Record<string, CatalogEntry>,
+): Record<string, CatalogEntry> {
+  const out: Record<string, CatalogEntry> = {};
+  for (const m of new Set([...Object.keys(pub), ...Object.keys(docs), ...Object.keys(local)])) {
+    const p = pub[m], d = docs[m], l = local[m];
+    out[m] = {
+      ...p, ...d, ...l,
+      risk: l?.risk ?? p?.risk ?? d?.risk ?? "write",
+      http: l?.http ?? d?.http ?? p?.http,
+    };
+  }
+  return out;
+}
+
+export function loadCatalog(publicPath: string, docsFile = docsPath()): Record<string, CatalogEntry> {
   const localPath = join(homedir(), ".exolve-api-mcp", "catalog.local.json");
-  if (existsSync(localPath)) Object.assign(cat, JSON.parse(readFileSync(localPath, "utf8")).methods ?? {});
-  return cat;
+  return mergeCatalog(readMethods(publicPath), readMethods(docsFile), readMethods(localPath));
 }
 
 export function normalizeMethod(m: string): string {

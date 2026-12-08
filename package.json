@@ -1,21 +1,52 @@
 {
   "name": "exolve-api-mcp",
-  "version": "0.1.0",
-  "description": "Unofficial MCP server for the MTS Exolve public API with pinned zone/customer profiles and paid-action guards",
+  "version": "0.2.0",
+  "description": "Unofficial MCP server for the MTS Exolve public API with pinned zone/customer profiles, paid-action guards and synced API docs",
   "license": "MIT",
+  "author": "MineevRoman",
   "type": "module",
-  "bin": { "exolve-api-mcp": "dist/index.js" },
-  "files": ["dist", "catalog.public.json", "config.example.json", "README.md", "SECURITY.md", "LICENSE"],
-  "engines": { "node": ">=20" },
+  "bin": {
+    "exolve-api-mcp": "dist/index.js"
+  },
+  "files": [
+    "dist/**/*.js",
+    "!dist/**/*.test.js",
+    "catalog.public.json",
+    "config.example.json",
+    "README.md",
+    "SECURITY.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/MineevRoman/exolve-api-mcp.git"
+  },
+  "homepage": "https://github.com/MineevRoman/exolve-api-mcp#readme",
+  "bugs": {
+    "url": "https://github.com/MineevRoman/exolve-api-mcp/issues"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "exolve",
+    "mts",
+    "sms",
+    "telephony",
+    "claude",
+    "codex"
+  ],
   "scripts": {
     "build": "tsc",
     "start": "node dist/index.js",
-    "test": "tsc && node --test dist/core.test.js",
-    "prepublishOnly": "npm run build"
+    "test": "tsc && node --test dist/core.test.js dist/docs.test.js",
+    "prepublishOnly": "npm test"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.12.0",
-    "zod": "^3.24.0"
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",

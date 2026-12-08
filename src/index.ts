@@ -5,12 +5,13 @@ import { dirname, join } from "node:path";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
+import { crawlDocs, fetchDocsPage, htmlToText, isDocsUrl, type DocsFile } from "./docs.js";
 import {
-  appNamesPath, banner, defaultConfigPath, explainFetchError, expandHome, buildRequest, guard, loadCatalog, loadConfig, normalizeMethod, readAppNames, readToken, redact,
+  appNamesPath, banner, docsPath, defaultConfigPath, explainFetchError, expandHome, buildRequest, guard, loadCatalog, loadConfig, normalizeMethod, readAppNames, readToken, redact,
   shortBanner, tokenInfo, withAppName, type Config, type Risk,
 } from "./core.js";
 
-const VERSION = "0.1.0";
+const VERSION = "0.2.0";
 const args = process.argv.slice(2);
 const opt = (name: string) => {
   const i = args.indexOf(name);
@@ -75,6 +76,25 @@ if (args[0] === "resolve-names") {
   process.exit(0);
 }
 
+// CLI: `exolve-api-mcp sync-docs` — download the public documentation into ~/.exolve-api-mcp/catalog.docs.json.
+if (args[0] === "sync-docs") {
+  try {
+    const docs = await crawlDocs((s) => console.error(s));
+    if (Object.keys(docs.methods).length === 0) throw new Error("не найдено ни одного метода, файл не перезаписан");
+    mkdirSync(dirname(docsPath()), { recursive: true });
+    writeFileSync(docsPath(), JSON.stringify(docs, null, 2));
+    console.log(`Записано в ${docsPath()}: методов ${Object.keys(docs.methods).length}, инструкций ${docs.guides.length}`);
+    process.exit(0);
+  } catch (e) {
+    console.error(`Не удалось синхронизировать документацию: ${explainFetchError(e)}`);
+    process.exit(1);
+  }
+}
+
+function readGuides(): DocsFile["guides"] {
+  try { return (JSON.parse(readFileSync(docsPath(), "utf8")) as DocsFile).guides ?? []; } catch { return []; }
+}
+
 const cfg = loadConfig(configPath);
 let current = startName(cfg);
 const locked = args.includes("--lock");
@@ -96,7 +116,8 @@ const server = new McpServer(
       "Перед первым вызовом вызови current_profile и назови пользователю стенд и customer. " +
       "Первая строка каждого ответа — плашка стенда, не убирай её при пересказе. " +
       "Платные методы (risk=paid) вызывай с confirm:true только после явного «да» пользователя, повторив в вопросе стенд и customer. " +
-      "Стенд нельзя указать в call_method: запросы идут на закреплённый профиль; смена только через use_profile.",
+      "Стенд нельзя указать в call_method: запросы идут на закреплённый профиль; смена только через use_profile. " +
+      "Перед вызовом незнакомого метода посмотри describe_method (параметры и пример тела); для сценариев из нескольких шагов смотри read_docs.",
   },
 );
 
@@ -132,18 +153,52 @@ server.tool(
   },
 );
 
-server.tool("describe_method", "Описание и пример тела запроса.", { method: z.string() }, async ({ method }) => {
-  const { profile, info } = cur();
-  const m = normalizeMethod(method);
-  const e = catalog[m];
-  if (!e) return text(`${shortBanner(profile, info)}\nМетода ${m} нет в каталоге (при вызове будет считаться risk=write).`);
-  return text(`${shortBanner(profile, info)}\n${m} [${e.risk}]\n${e.description ?? ""}\nПример тела: ${JSON.stringify(e.example ?? {})}`);
-});
+server.tool(
+  "describe_method",
+  "Описание метода: риск, глагол, параметры (обязательные отмечены *), пример запроса и ответа, ссылка на документацию.",
+  { method: z.string() },
+  async ({ method }) => {
+    const { profile, info } = cur();
+    const m = normalizeMethod(method);
+    const e = catalog[m];
+    if (!e) return text(`${shortBanner(profile, info)}\nМетода ${m} нет в каталоге (при вызове будет считаться risk=write).`);
+    const lines = [`${shortBanner(profile, info)}`, `${e.http ?? "POST"} ${m} [${e.risk}]${e.title ? ` — ${e.title}` : ""}`];
+    if (e.description) lines.push(e.description);
+    if (e.params?.length) {
+      lines.push("Параметры:");
+      for (const p of e.params) lines.push(`  ${p.required ? "*" : " "} ${p.group ? `${p.group}.` : ""}${p.name}: ${p.type} — ${p.description}`);
+    }
+    if (e.example !== undefined) lines.push(`Пример запроса: ${typeof e.example === "string" ? e.example : JSON.stringify(e.example)}`);
+    if (e.response !== undefined) lines.push(`Пример ответа: ${typeof e.response === "string" ? e.response : JSON.stringify(e.response)}`);
+    if (e.docUrl) lines.push(`Документация: ${e.docUrl} (полный текст: read_docs)`);
+    return text(lines.join("\n").slice(0, 20_000));
+  },
+);
+
+server.tool(
+  "read_docs",
+  "Документация Exolve. Без url — список инструкций (как купить номер, отправить SMS, запустить рассылку и т. д.). С url — текст страницы https://exolve.ru/docs/… (справочник метода или инструкция).",
+  { url: z.string().optional() },
+  async ({ url }) => {
+    if (!url) {
+      const g = readGuides();
+      if (g.length === 0) return text("Инструкций нет: выполните `exolve-api-mcp sync-docs` и перезапустите клиент.");
+      return text(g.map((x) => `${x.title}\n  ${x.url}\n  ${x.summary}`).join("\n"));
+    }
+    if (!isDocsUrl(url)) return text("Разрешены только страницы https://exolve.ru/docs/");
+    try {
+      const t = htmlToText(await fetchDocsPage(url));
+      return text(t.length > 20_000 ? t.slice(0, 20_000) + "\n…обрезано" : t);
+    } catch (e) {
+      return text(`Не удалось загрузить страницу: ${explainFetchError(e)}`);
+    }
+  },
+);
 
 server.tool(
   "call_method",
   "Вызвать метод API на закреплённом профиле. Глагол берётся из каталога: POST с JSON-телом или GET (body уходит в строку запроса). Платные требуют confirm:true.",
-  { method: z.string(), body: z.record(z.unknown()).default({}), confirm: z.boolean().default(false) },
+  { method: z.string(), body: z.record(z.string(), z.unknown()).default({}), confirm: z.boolean().default(false) },
   async ({ method, body, confirm }) => {
     const { profile, token, info } = cur();
     const tag = shortBanner(profile, info);
