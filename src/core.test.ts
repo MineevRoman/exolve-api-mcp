@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { banner, explainFetchError, guard, redact, shortBanner, tokenInfo, withAppName, type Profile } from "./core.js";
+import { buildRequest, banner, explainFetchError, guard, redact, shortBanner, tokenInfo, withAppName, type Profile } from "./core.js";
 
 const mk = (zone: Profile["zone"], extra: Partial<Profile> = {}): Profile => ({ zone, baseUrl: "x", tokenFile: "y", ...extra });
 const jwt = (payload: object) => `h.${Buffer.from(JSON.stringify(payload)).toString("base64url")}.s`;
@@ -61,4 +61,14 @@ test("client uuid is read from clientId, client_id or azp", () => {
   assert.equal(tokenInfo(jwt({ client_id: "a" })).clientId, "a");
   assert.equal(tokenInfo(jwt({ azp: "b" })).clientId, "b");
   assert.equal(tokenInfo(jwt({ clientId: "c", azp: "b" })).clientId, "c");
+});
+test("GET entry sends query string and no body; default is POST with JSON", () => {
+  const g = buildRequest("https://h/", "a/v1/X", { risk: "read", http: "GET" }, { limit: 5, f: "a b", o: { x: 1 } }, "T");
+  assert.equal(g.url, "https://h/a/v1/X?limit=5&f=a+b");
+  assert.equal(g.init.method, "GET");
+  assert.equal(g.init.body, undefined);
+  const p = buildRequest("https://h", "a/v1/Y", { risk: "read" }, { n: 1 }, "T");
+  assert.equal(p.init.method, "POST");
+  assert.equal(p.init.body, "{\"n\":1}");
+  assert.equal(p.url, "https://h/a/v1/Y");
 });

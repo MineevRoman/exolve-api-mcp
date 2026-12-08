@@ -19,6 +19,8 @@ export interface Config {
 }
 export interface CatalogEntry {
   risk: Risk;
+  /** HTTP verb of the public API method; POST when omitted. */
+  http?: "GET" | "POST";
   description?: string;
   example?: unknown;
 }
@@ -146,4 +148,22 @@ export function explainFetchError(e: unknown): string {
   if (code === "ETIMEDOUT") return "таймаут соединения (ETIMEDOUT): проверьте VPN и сеть";
   if (code && String(code).startsWith("CERT")) return `ошибка сертификата (${code})`;
   return err.cause?.message ?? err.message;
+}
+
+export interface BuiltRequest {
+  url: string;
+  init: { method: "GET" | "POST"; headers: Record<string, string>; body?: string };
+}
+
+/** GET methods carry parameters in the query string (scalars only); POST methods carry a JSON body. */
+export function buildRequest(baseUrl: string, method: string, entry: CatalogEntry | undefined, body: Record<string, unknown>, token: string): BuiltRequest {
+  const base = `${baseUrl.replace(/\/+$/, "")}/${method}`;
+  const auth = { authorization: `Bearer ${token}` };
+  if (entry?.http === "GET") {
+    const q = new URLSearchParams();
+    for (const [k, v] of Object.entries(body)) if (v !== null && typeof v !== "object") q.set(k, String(v));
+    const qs = q.toString();
+    return { url: qs ? `${base}?${qs}` : base, init: { method: "GET", headers: auth } };
+  }
+  return { url: base, init: { method: "POST", headers: { ...auth, "content-type": "application/json" }, body: JSON.stringify(body) } };
 }

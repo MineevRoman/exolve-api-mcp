@@ -6,7 +6,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
 import {
-  appNamesPath, banner, defaultConfigPath, explainFetchError, expandHome, guard, loadCatalog, loadConfig, normalizeMethod, readAppNames, readToken, redact,
+  appNamesPath, banner, defaultConfigPath, explainFetchError, expandHome, buildRequest, guard, loadCatalog, loadConfig, normalizeMethod, readAppNames, readToken, redact,
   shortBanner, tokenInfo, withAppName, type Config, type Risk,
 } from "./core.js";
 
@@ -142,7 +142,7 @@ server.tool("describe_method", "Описание и пример тела зап
 
 server.tool(
   "call_method",
-  "Вызвать метод API на закреплённом профиле: POST {baseUrl}/{method} с JSON-телом. Платные требуют confirm:true.",
+  "Вызвать метод API на закреплённом профиле. Глагол берётся из каталога: POST с JSON-телом или GET (body уходит в строку запроса). Платные требуют confirm:true.",
   { method: z.string(), body: z.record(z.unknown()).default({}), confirm: z.boolean().default(false) },
   async ({ method, body, confirm }) => {
     const { profile, token, info } = cur();
@@ -154,15 +154,11 @@ server.tool(
     if (!g.allowed) return text(`${tag}\nОтклонено (${risk}): ${g.reason}`);
     try {
       // No retries on purpose: a repeated paid POST must not be sent twice.
-      const res = await fetch(`${profile.baseUrl.replace(/\/+$/, "")}/${m}`, {
-        method: "POST",
-        headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
-        body: JSON.stringify(body),
-        signal: AbortSignal.timeout(15_000),
-      });
+      const req = buildRequest(profile.baseUrl, m, catalog[m], body, token);
+      const res = await fetch(req.url, { ...req.init, signal: AbortSignal.timeout(15_000) });
       const raw = await res.text();
       const out = redact(raw.length > 20_000 ? raw.slice(0, 20_000) + "\n…обрезано" : raw, [token]);
-      return text(`${tag}\nPOST /${m} → HTTP ${res.status}\n${out}`);
+      return text(`${tag}\n${req.init.method} /${m} → HTTP ${res.status}\n${out}`);
     } catch (e) {
       return text(`${tag}\nОшибка запроса (повтор не выполнялся): ${redact(explainFetchError(e), [token])}`);
     }
