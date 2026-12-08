@@ -19,6 +19,8 @@ Config `~/.exolve-api-mcp.json` (see `config.example.json`; never commit it):
 { "pinned": "test", "profiles": { "test": { "zone": "test", "baseUrl": "https://api.example.test", "tokenFile": "~/.secrets/exolve-test.jwt" } } }
 ```
 
+`appName` is optional: the token carries only the application UUID, so the name shown after the customer id is taken from this field.
+
 Options: `--config <path>`, `--profile <name>`, `--lock` (disable `use_profile`).
 
 ## Claude Code

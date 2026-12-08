@@ -3,6 +3,7 @@
   "profiles": {
     "example-test": {
       "zone": "test",
+      "appName": "MyTestApp",
       "baseUrl": "https://api.example.test",
       "tokenFile": "~/.secrets/exolve-test.jwt"
     },

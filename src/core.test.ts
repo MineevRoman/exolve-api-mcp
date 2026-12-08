@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { guard, redact, tokenInfo, type Profile } from "./core.js";
+import { banner, explainFetchError, guard, redact, shortBanner, tokenInfo, type Profile } from "./core.js";
 
 const mk = (zone: Profile["zone"], extra: Partial<Profile> = {}): Profile => ({ zone, baseUrl: "x", tokenFile: "y", ...extra });
 const jwt = (payload: object) => `h.${Buffer.from(JSON.stringify(payload)).toString("base64url")}.s`;
@@ -38,4 +38,16 @@ test("redact masks token and JWT-shaped strings", () => {
   const t = jwt({ a: 1 }) + "AAAA";
   assert.ok(!redact(`Bearer ${t}`, [t]).includes(t));
   assert.ok(redact("x eyJhbGciOiJIUzI1.eyJzdWIiOiIxMjM0.abc", []).includes("***"));
+});
+
+test("banner shows appName after customer, never uuid or expiry", () => {
+  const info = tokenInfo(jwt({ customer_id: 7, clientId: "uuid-secret-ish", exp: 4102444800 }));
+  const b = banner("p", mk("test", { appName: "MyApp" }), info);
+  assert.match(b, /customer 7 · MyApp/);
+  assert.ok(!b.includes("uuid-secret-ish") && !b.includes("2100"));
+  assert.equal(shortBanner(mk("pp", { appName: "MyApp" }), info), "[PP · customer 7 · MyApp]");
+});
+test("explainFetchError gives a readable reason", () => {
+  assert.match(explainFetchError(Object.assign(new Error("fetch failed"), { cause: { code: "ENOTFOUND" } })), /ENOTFOUND/);
+  assert.match(explainFetchError(Object.assign(new Error("x"), { name: "TimeoutError" })), /таймаут/);
 });

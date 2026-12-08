@@ -10,6 +10,8 @@ export interface Profile {
   baseUrl: string;
   tokenFile: string;
   readOnly?: boolean;
+  /** Optional human-readable application name shown in the banner (the token only carries a UUID). */
+  appName?: string;
 }
 export interface Config {
   pinned?: string;
@@ -71,11 +73,11 @@ export function banner(name: string, p: Profile, info: TokenInfo): string {
   const mode = p.zone === "prod" ? (prodWritable(p) ? " · ЗАПИСЬ РАЗРЕШЕНА" : " · только чтение") : "";
   const warn = p.zone === "prod" ? "⚠ " : "";
   const exp = info.expired ? " · токен истёк" : "";
-  return `${warn}exolve-api-mcp: стенд ${zone} · профиль ${name} · customer ${info.customerId ?? "?"}${mode}${exp}`;
+  return `${warn}exolve-api-mcp: стенд ${zone} · профиль ${name} · customer ${info.customerId ?? "?"}${p.appName ? ` · ${p.appName}` : ""}${mode}${exp}`;
 }
 
 export function shortBanner(p: Profile, info: TokenInfo): string {
-  return `[${p.zone.toUpperCase()} · customer ${info.customerId ?? "?"}]`;
+  return `[${p.zone.toUpperCase()} · customer ${info.customerId ?? "?"}${p.appName ? ` · ${p.appName}` : ""}]`;
 }
 
 export function prodWritable(p: Profile): boolean {
@@ -118,4 +120,17 @@ export function loadCatalog(publicPath: string): Record<string, CatalogEntry> {
 
 export function normalizeMethod(m: string): string {
   return m.replace(/^\/+/, "");
+}
+
+/** Human-readable reason for a failed fetch (Node hides it in error.cause). */
+export function explainFetchError(e: unknown): string {
+  const err = e as Error & { cause?: { code?: string; message?: string }; name?: string };
+  const code = err.cause?.code;
+  if (err.name === "TimeoutError" || err.name === "AbortError") return "таймаут 15 с: сервер не ответил (проверьте VPN и доступность стенда)";
+  if (code === "ENOTFOUND") return "имя хоста не найдено (ENOTFOUND): проверьте VPN и DNS";
+  if (code === "ECONNREFUSED") return "соединение отклонено (ECONNREFUSED): сервис не слушает порт";
+  if (code === "ECONNRESET") return "соединение сброшено (ECONNRESET)";
+  if (code === "ETIMEDOUT") return "таймаут соединения (ETIMEDOUT): проверьте VPN и сеть";
+  if (code && String(code).startsWith("CERT")) return `ошибка сертификата (${code})`;
+  return err.cause?.message ?? err.message;
 }

@@ -5,7 +5,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
 import {
-  banner, defaultConfigPath, guard, loadCatalog, loadConfig, normalizeMethod, readToken, redact,
+  banner, defaultConfigPath, explainFetchError, guard, loadCatalog, loadConfig, normalizeMethod, readToken, redact,
   shortBanner, tokenInfo, type Config, type Risk,
 } from "./core.js";
 
@@ -133,7 +133,7 @@ server.tool(
       const out = redact(raw.length > 20_000 ? raw.slice(0, 20_000) + "\n…обрезано" : raw, [token]);
       return text(`${tag}\nPOST /${m} → HTTP ${res.status}\n${out}`);
     } catch (e) {
-      return text(`${tag}\nОшибка запроса (повтор не выполнялся): ${redact((e as Error).message, [token])}`);
+      return text(`${tag}\nОшибка запроса (повтор не выполнялся): ${redact(explainFetchError(e), [token])}`);
     }
   },
 );
