@@ -1,10 +1,11 @@
 import {
-  access, buildRequest, explainFetchError, guard, maskPii, maskSecrets, normalizeMethod, piiMasked, redact, shortBanner,
+  access, buildRequest, explainFetchError, guard, normalizeMethod, redact, shortBanner,
   type CatalogEntry, type Profile, type Risk, type TokenInfo,
 } from "./core.js";
 import { riskOf } from "./docs.js";
-import { attachFiles, extractBinaries } from "./files.js";
+import { attachFiles, extractBinaries, saveBinaryBody, saveResponse } from "./files.js";
 import type { FetchLike } from "./net.js";
+import { humanizeText, type ResponseSchema } from "./humanize.js";
 
 export const MAX_RESPONSE = 20_000;
 export const DEFAULT_TIMEOUT = 15_000;
@@ -33,6 +34,12 @@ export interface CallInput {
   body: Record<string, unknown>;
   confirm: boolean;
   fetch: FetchLike;
+  /** Return the response exactly as the API sent it, without readable enum meanings. */
+  raw?: boolean;
+  /** Response schema of a method (enum meanings); undefined when unknown. */
+  schemaFor?: (method: string, entry: CatalogEntry | undefined) => Promise<ResponseSchema | undefined>;
+  /** Write the whole response to this file in filesDir and show the agent only the status, path and size. */
+  saveTo?: string;
   /** Files to put into the body as base64: dotted body path → file name in filesDir. */
   files?: Record<string, string>;
   filesDir: string;
@@ -83,10 +90,24 @@ export async function callMethod(c: CallInput): Promise<string> {
   try {
     // No retries on purpose: a repeated paid POST must not be sent twice.
     const res = await c.fetch(req.url, { ...req.init, signal: AbortSignal.timeout(timeout) });
-    let raw = await res.text();
+    const bytes = res.arrayBuffer ? Buffer.from(await res.arrayBuffer()) : Buffer.from(await res.text(), "utf8");
+    const readable = async (b: Buffer): Promise<Buffer> => {
+      if (c.raw || !c.schemaFor) return b;
+      const schema = await c.schemaFor(m, entry).catch(() => undefined);
+      return schema ? Buffer.from(humanizeText(b.toString("utf8"), schema), "utf8") : b;
+    };
+    if (c.saveTo) {
+      const isText = !saveBinaryBody(bytes, res.headers?.get("content-type") ?? "", "", m, started, true);
+      const content = isText ? await readable(bytes) : bytes;
+      const file = saveResponse(content, c.saveTo, c.filesDir);
+      c.log?.({ ts: new Date(started).toISOString(), ...base, risk, outcome: "http", status: res.status, ms: now() - started });
+      return `${tag}\n${req.init.method} /${m} → HTTP ${res.status}\n«ответ сохранён: ${file} (${content.length} байт)», в сессию агента не выводился.${res.status >= 200 && res.status < 300 ? cleanupHint(c.catalog, m) : ""}`;
+    }
+    const whole = saveBinaryBody(bytes, res.headers?.get("content-type") ?? "", c.filesDir, m, started);
+    let raw = whole ? `«файл сохранён: ${whole} (${bytes.length} байт)»` : (await readable(bytes)).toString("utf8");
     const { text, saved } = extractBinaries(raw, c.filesDir, m, started);
-    raw = maskSecrets(text, m);
-    if (piiMasked(c.profile)) raw = maskPii(raw);
+    if (whole) saved.push(whole);
+    raw = text;
     const out = redact(raw.length > MAX_RESPONSE ? raw.slice(0, MAX_RESPONSE) + "\n…обрезано" : raw, [c.token]);
     let hint = "";
     if (res.status === 400 && !entry?.verified && entry?.docUrl) hint += `\nПодсказка: параметры метода не сверены, проверьте их по документации: read_docs ${entry.docUrl}`;

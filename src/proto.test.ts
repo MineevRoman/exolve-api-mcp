@@ -107,3 +107,17 @@ test("buildInternal: skips documented and excluded, keeps hand-written fields, r
   assert.deepEqual(r.added, ["messaging/v1/GenerateSMPPCredentials", "statistics/x/v1/GetList"]);
   assert.deepEqual(r.gone, ["old/v1/Gone"]);
 });
+
+test("routesFromProtoDir does not take a same-named request from another package", () => {
+  const dir = mkdtempSync(join(tmpdir(), "proto-"));
+  mkdirSync(join(dir, "app")); mkdirSync(join(dir, "voice"));
+  writeFileSync(join(dir, "app", "svc.proto"), `service A { rpc Create(CreateRequest) returns (E) { option (google.api.http) = { post: "/application/v1/Create" }; } }`);
+  writeFileSync(join(dir, "app", "msg.proto"), `message CreateRequest { string application_name = 1 [(validate.rules).string.min_len = 1]; }`);
+  writeFileSync(join(dir, "voice", "all.proto"), `service V { rpc Create(CreateRequest) returns (E) { option (google.api.http) = { post: "/voice-message/v1/Create" }; } }
+message CreateRequest { string name = 1; uint64 media_id = 2; }`);
+  writeFileSync(join(dir, "orphan.proto"), `service O { rpc Create(CreateRequest) returns (E) { option (google.api.http) = { post: "/orphan/v1/Create" }; } }`);
+  const r = Object.fromEntries(routesFromProtoDir(dir).map((x) => [x.path, x.params?.map((p) => p.name)]));
+  assert.deepEqual(r["application/v1/Create"], ["application_name"]);
+  assert.deepEqual(r["voice-message/v1/Create"], ["name", "media_id"]);
+  assert.equal(r["orphan/v1/Create"], undefined);
+});

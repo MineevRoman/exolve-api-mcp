@@ -4,7 +4,7 @@ import { Agent, fetch as undiciFetch } from "undici";
 import { expandHome, type Profile } from "./core.js";
 
 export type FetchLike = (url: string, init: { method: string; headers: Record<string, string>; body?: string; signal?: AbortSignal }) =>
-  Promise<{ status: number; ok: boolean; text(): Promise<string> }>;
+  Promise<{ status: number; ok: boolean; text(): Promise<string>; arrayBuffer?(): Promise<ArrayBuffer>; headers?: { get(name: string): string | null } }>;
 
 const agents = new Map<string, Agent>();
 

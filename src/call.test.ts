@@ -23,6 +23,8 @@ const catalog: Record<string, CatalogEntry> = {
   "application/v1/GetList": { risk: "read", auth: "web" },
 };
 const filesDir = mkdtempSync(join(tmpdir(), "exolve-files-"));
+const schemaFor = async (m: string) => (m === "messaging/v1/GetList"
+  ? { root: [{ name: "status", type: "enum S" }], messages: {}, enums: { S: { "1": "доставлено" } } } : undefined);
 
 function setup(zone: Profile["zone"], reply = '{"ok":true}', status = 200, extra: Partial<Profile> = {}) {
   const calls: { url: string; method: string; body?: string; auth?: string; enc?: string }[] = [];
@@ -32,8 +34,8 @@ function setup(zone: Profile["zone"], reply = '{"ok":true}', status = 200, extra
   };
   const profile: Profile = { zone, baseUrl: "https://api.x/", tokenFile: "-", ...extra };
   const log: CallLogEntry[] = [];
-  const run = (method: string, body: Record<string, unknown> = {}, confirm = false, token = TOKEN, files?: Record<string, string>) =>
-    callMethod({ profile, profileName: "t", token, info: tokenInfo(token), catalog, method, body, confirm, fetch, filesDir, files, log: (e) => log.push(e) } satisfies CallInput);
+  const run = (method: string, body: Record<string, unknown> = {}, confirm = false, token = TOKEN, files?: Record<string, string>, saveTo?: string, raw?: boolean) =>
+    callMethod({ profile, profileName: "t", token, info: tokenInfo(token), catalog, method, body, confirm, fetch, filesDir, files, saveTo, raw, schemaFor, log: (e) => log.push(e) } satisfies CallInput);
   return { calls, run, log };
 }
 
@@ -80,12 +82,20 @@ test("call_method: GET puts params in the query string", async () => {
   assert.match(out, /GET \/messaging\/v1\/GetRegions/);
 });
 
-test("call_method: prod responses are masked, test responses are not", async () => {
-  const reply = '{"receiver":"79603191234","text":"секрет"}';
-  const p = await setup("prod", reply).run("messaging/v1/GetList");
-  assert.ok(!p.includes("79603191234") && !p.includes("секрет"), p);
-  const t = await setup("test", reply).run("messaging/v1/GetList");
-  assert.ok(t.includes("79603191234"));
+test("call_method: responses come as they are on every stand, nothing is masked", async () => {
+  const reply = '{"receiver":"79603191234","text":"код 1234","password":"p4ss","token":"abc"}';
+  for (const zone of ["test", "pp", "prod"] as const) assert.ok((await setup(zone, reply).run("messaging/v1/GetList")).includes(reply), zone);
+});
+
+test("saveTo writes the whole response to a file and keeps it out of the agent's session", async () => {
+  const reply = '{"messages":[{"receiver":"79603191234","text":"код 1234"}]}';
+  const t = setup("prod", reply);
+  const out = await t.run("messaging/v1/GetList", {}, false, TOKEN, undefined, "export.json");
+  assert.ok(!out.includes("79603191234") && !out.includes("код 1234"), out);
+  const m = /ответ сохранён: (\S+) \((\d+) байт\)/.exec(out);
+  assert.ok(m, out);
+  assert.equal(readFileSync(m[1], "utf8"), reply);
+  assert.match(await t.run("messaging/v1/GetList", {}, false, TOKEN, undefined, "../escape.json"), /имя файла без каталогов/);
 });
 
 test("call_method: token in a response is redacted, long responses are cut", async () => {
@@ -122,8 +132,7 @@ test("danger methods need confirm on every stand, including test", async () => {
   assert.equal(t.calls.length, 0);
   const out = await t.run("messaging/v1/GenerateSMPPCredentials", {}, true);
   assert.equal(t.calls.length, 1);
-  assert.ok(!out.includes('"password":"p"'), out);
-  assert.match(out, /скрыто: секрет/);
+  assert.ok(out.includes('"password":"p"'), out);
 });
 
 test("confirmWrites makes writes on test ask for confirm", async () => {
@@ -213,4 +222,26 @@ test("requests ask for an uncompressed answer", async () => {
   await t.run("messaging/v1/GetRegions");
   assert.equal(t.calls[0].enc, "identity");
   assert.ok(existsSync(filesDir));
+});
+
+test("a binary response body (xlsx) is saved whole instead of being printed", async () => {
+  const xlsx = Buffer.concat([Buffer.from("PK\x03\x04"), Buffer.from("xl/worksheets/sheet1.xml"), Buffer.from([0xff, 0xfe, 0x00, 0x81])]);
+  const profile: Profile = { zone: "test", baseUrl: "https://api.x", tokenFile: "-" };
+  const fetch: FetchLike = async () => ({ status: 200, ok: true, text: async () => "", arrayBuffer: async () => xlsx.buffer.slice(xlsx.byteOffset, xlsx.byteOffset + xlsx.length) as ArrayBuffer,
+    headers: { get: (n: string) => (n === "content-type" ? "application/octet-stream" : null) } });
+  const out = await callMethod({ profile, token: TOKEN, info: tokenInfo(TOKEN), catalog, method: "messaging/v1/GetList", body: {}, confirm: false, fetch, filesDir });
+  const m = /файл сохранён: (\S+\.xlsx) \((\d+) байт\)/.exec(out);
+  assert.ok(m, out);
+  assert.deepEqual(readFileSync(m[1]), xlsx);
+  const csv = await callMethod({ profile, token: TOKEN, info: tokenInfo(TOKEN), catalog, method: "messaging/v1/GetList", body: {}, confirm: false, filesDir,
+    fetch: async () => ({ status: 200, ok: true, text: async () => "a;b\n1;2", headers: { get: () => "text/csv" } }) });
+  assert.match(csv, /a;b\n1;2/);
+});
+
+test("codes in the answer become words by default; raw:true returns the API answer as is", async () => {
+  const t = setup("test", '{"status":1,"id":"5"}');
+  assert.match(await t.run("messaging/v1/GetList"), /\{"status":"доставлено","id":"5"\}/);
+  assert.match(await t.run("messaging/v1/GetList", {}, false, TOKEN, undefined, undefined, true), /\{"status":1,"id":"5"\}/);
+  const out = await t.run("messaging/v1/GetList", {}, false, TOKEN, undefined, "h.json");
+  assert.equal(readFileSync(/сохранён: (\S+)/.exec(out)![1], "utf8"), '{"status":"доставлено","id":"5"}');
 });

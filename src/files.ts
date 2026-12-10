@@ -25,6 +25,28 @@ function extension(buf: Buffer): string {
   return /^[\p{L}\p{N}\p{P}\p{Z}\r\n\t;,]*$/u.test(sample) ? (sample.includes(";") || sample.includes(",") ? "csv" : "txt") : "bin";
 }
 
+const TYPES: Record<string, string> = {
+  "application/pdf": "pdf", "audio/wav": "wav", "audio/x-wav": "wav", "audio/mpeg": "mp3", "audio/ogg": "ogg", "application/zip": "zip",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "xlsx", "text/csv": "csv",
+};
+
+/** A response body that is not text (by content type or by bytes) is saved whole. Returns the path or undefined for text. */
+export function saveBinaryBody(buf: Buffer, contentType: string, dir: string, method: string, now = Date.now(), dryRun = false): string | undefined {
+  const ct = contentType.split(";")[0].trim().toLowerCase();
+  const textual = !ct || /json|^text\/|xml|javascript/.test(ct);
+  let utf8 = true;
+  try { new TextDecoder("utf-8", { fatal: true }).decode(buf); } catch { utf8 = false; }
+  if (textual && utf8) return undefined;
+  if (!textual && utf8 && buf.length < 64) return undefined;
+  if (dryRun) return "binary";
+  let ext = TYPES[ct] ?? extension(buf);
+  if (ext === "zip" && buf.includes(Buffer.from("xl/"))) ext = "xlsx";
+  mkdirSync(dir, { recursive: true });
+  const file = join(dir, `${method.replace(/[^A-Za-z0-9]+/g, "_")}-${now}.${ext}`);
+  writeFileSync(file, buf, { mode: 0o600 });
+  return file;
+}
+
 /** Replace long base64 strings in a JSON response by files in `dir`. Returns the new text and the saved paths. */
 export function extractBinaries(raw: string, dir: string, method: string, now = Date.now()): { text: string; saved: string[] } {
   let data: unknown;
@@ -46,6 +68,15 @@ export function extractBinaries(raw: string, dir: string, method: string, now = 
   };
   const out = walk(data, "");
   return saved.length ? { text: JSON.stringify(out), saved } : { text: raw, saved };
+}
+
+/** Save a whole response under a plain file name inside `dir` (no paths, no overwriting outside). */
+export function saveResponse(buf: Buffer, name: string, dir: string): string {
+  if (!/^[\w.-]+$/.test(name) || name.startsWith(".")) throw new Error(`имя файла без каталогов: ${name}`);
+  mkdirSync(dir, { recursive: true });
+  const file = join(dir, name);
+  writeFileSync(file, buf, { mode: 0o600 });
+  return file;
 }
 
 /** Put base64 of files from `dir` into the body at dotted paths, e.g. {"file.content": "contacts.csv"}. */

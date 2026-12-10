@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { buildRequest, banner, explainFetchError, guard, loadCatalog, maskPhone, maskPii, maskSecrets, mergeCatalog, piiMasked, redact, shortBanner, tokenInfo, withAppName, type Profile } from "./core.js";
+import { buildRequest, banner, explainFetchError, guard, loadCatalog, mergeCatalog, redact, shortBanner, tokenInfo, withAppName, type Profile } from "./core.js";
 
 const mk = (zone: Profile["zone"], extra: Partial<Profile> = {}): Profile => ({ zone, baseUrl: "x", tokenFile: "y", ...extra });
 const jwt = (payload: object) => `h.${Buffer.from(JSON.stringify(payload)).toString("base64url")}.s`;
@@ -37,10 +37,10 @@ test("tokenInfo exposes only customer/client/exp", () => {
   assert.deepEqual(Object.keys(i).sort(), ["clientId", "customerId", "expired", "expiresAt"]);
   assert.equal(i.customerId, "1");
 });
-test("redact masks token and JWT-shaped strings", () => {
+test("redact removes only the profile's own token; other data stays as is", () => {
   const t = jwt({ a: 1 }) + "AAAA";
   assert.ok(!redact(`Bearer ${t}`, [t]).includes(t));
-  assert.ok(redact("x eyJhbGciOiJIUzI1.eyJzdWIiOiIxMjM0.abc", []).includes("***"));
+  assert.equal(redact("x eyJhbGciOiJIUzI1.eyJzdWIiOiIxMjM0.abc 79603191234", []), "x eyJhbGciOiJIUzI1.eyJzdWIiOiIxMjM0.abc 79603191234");
 });
 
 test("banner: zone, customer, app name; no profile name, uuid or expiry", () => {
@@ -92,33 +92,6 @@ test("unreadable token is marked invalid and blocks every call", () => {
   assert.match(banner(mk("test"), tokenInfo("garbage")), /токен не читается/);
 });
 
-test("PII is masked by default on prod only, profile flag overrides", () => {
-  assert.equal(piiMasked(mk("prod")), true);
-  assert.equal(piiMasked(mk("test")), false);
-  assert.equal(piiMasked(mk("prod", { maskPii: false })), false);
-  assert.equal(piiMasked(mk("pp", { maskPii: true })), true);
-  assert.match(banner(mk("prod", { maskPii: false }), tokenInfo(jwt({ customer_id: 1 }))), /ПДн не скрываются/);
-});
-
-test("maskPii hides numbers and texts, keeps ids, statuses and alphanumeric sender names", () => {
-  const raw = JSON.stringify({ messages: [{
-    message_id: "646856360478116527", receiver: "79603191234", sender: "MyShop", number: "+7 (960) 319-12-34",
-    text: "Код 1234", status: 3, note: "позвоните 89161234567",
-  }] });
-  const m = JSON.parse(maskPii(raw)).messages[0];
-  assert.equal(m.message_id, "646856360478116527");
-  assert.equal(m.receiver, "7960*****34");
-  assert.equal(m.sender, "MyShop");
-  assert.equal(m.number, "7960*****34");
-  assert.equal(m.text, "«скрыто, 8 симв.»");
-  assert.equal(m.status, 3);
-  assert.equal(m.note, "позвоните 8916*****67");
-  assert.equal(maskPii("plain 79603191234 text"), "plain 7960*****34 text");
-  assert.equal(maskPhone("123"), "123");
-  const d = JSON.parse(maskPii(JSON.stringify({ from: "2026-12-01", to: "2026-12-31", number: "900" })));
-  assert.deepEqual(d, { from: "2026-12-01", to: "2026-12-31", number: "900" });
-});
-
 test("merge: a verified entry is not overridden by the documentation", () => {
   const m = mergeCatalog(
     { "a/v1/X": { risk: "read", verified: "proto 2026-12-10", description: "из proto", params: [{ name: "id", type: "uint64", required: true, description: "" }] } },
@@ -130,17 +103,6 @@ test("merge: a verified entry is not overridden by the documentation", () => {
   assert.equal(m["a/v1/X"].docUrl, "https://exolve.ru/docs/x/");
   assert.equal(m["a/v1/X"].risk, "read");
   assert.equal(m["a/v1/X"].verified, "proto 2026-12-10");
-});
-
-test("maskSecrets hides credentials on any stand; Reveal* hides value; other values stay", () => {
-  const out = JSON.parse(maskSecrets(JSON.stringify({ login: "l", password: "p4ss", application_tokens: [{ token: "eyJx", start: "2026" }], value: "1.5" }), "messaging/v1/GenerateSMPPCredentials"));
-  assert.equal(out.login, "l");
-  assert.equal(out.password, "«скрыто: секрет, 4 симв.»");
-  assert.match(out.application_tokens[0].token, /скрыто/);
-  assert.equal(out.application_tokens[0].start, "2026");
-  assert.equal(out.value, "1.5");
-  assert.match(JSON.parse(maskSecrets('{"value":"s3cr3t"}', "campaign/v1/RevealRemoteSourceSecret")).value, /скрыто/);
-  assert.equal(maskSecrets("not json password", "x"), "not json password");
 });
 
 test("guard: danger needs confirm on test, prod still read-only", () => {

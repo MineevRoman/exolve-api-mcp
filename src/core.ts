@@ -15,8 +15,6 @@ export interface Profile {
   appName?: string;
   /** PEM file with extra root certificates trusted for this profile only (added to the system roots). */
   caFile?: string;
-  /** Hide phone numbers and message texts in responses. Defaults to true on prod. */
-  maskPii?: boolean;
   /** Require confirm:true for write methods on test as well (the test stand is shared). */
   confirmWrites?: boolean;
   /** Allow calling non-read methods that are not in the catalog. Off by default. */
@@ -57,6 +55,8 @@ export interface CatalogEntry {
   timeoutMs?: number;
   /** Where an undocumented method was found (internal catalog only). */
   source?: string;
+  /** Response schema with enum meanings, from the gateway proto (internal catalog only). */
+  schema?: import("./humanize.js").ResponseSchema;
 }
 export interface TokenInfo {
   customerId?: string;
@@ -125,8 +125,7 @@ export function banner(p: Profile, info: TokenInfo): string {
   const mode = p.zone === "prod" ? (prodWritable(p) ? " · ЗАПИСЬ РАЗРЕШЕНА" : " · только чтение") : "";
   const warn = p.zone === "prod" ? "⚠ " : "";
   const exp = info.invalid ? " · токен не читается" : info.expired ? " · токен истёк" : "";
-  const pii = p.zone === "prod" && !piiMasked(p) ? " · ПДн не скрываются" : "";
-  return `${warn}exolve-api-mcp: стенд ${p.zone.toUpperCase()} · customer ${info.customerId ?? "?"} · ${info.appName ?? "приложение не определено"}${mode}${pii}${exp}`;
+  return `${warn}exolve-api-mcp: стенд ${p.zone.toUpperCase()} · customer ${info.customerId ?? "?"} · ${info.appName ?? "приложение не определено"}${mode}${exp}`;
 }
 
 export function shortBanner(p: Profile, info: TokenInfo): string {
@@ -137,49 +136,10 @@ export function prodWritable(p: Profile): boolean {
   return p.zone === "prod" && p.readOnly === false && process.env.EXOLVE_ALLOW_PROD === "1";
 }
 
-export function piiMasked(p: Profile): boolean {
-  return p.maskPii ?? p.zone === "prod";
-}
-
-/** Fields whose value is a message text: hidden completely. */
-const PII_TEXT = new Set(["text", "message_text", "body"]);
-/** Fields that usually hold a phone number: digits are hidden, alphanumeric sender names stay. */
-const PII_NUMBER = new Set([
-  "receiver", "sender", "number", "destination", "source", "phone", "msisdn",
-  "caller", "callee", "from", "to", "called_number", "calling_number", "caller_id",
-]);
-const PHONE = /\+?\b[78]\d{10}\b/g;
-
-export function maskPhone(v: string): string {
-  const d = v.replace(/\D/g, "");
-  return d.length < 7 ? v : `${d.slice(0, 4)}${"*".repeat(d.length - 6)}${d.slice(-2)}`;
-}
-
-function maskValue(key: string, v: unknown): unknown {
-  if (typeof v === "string") {
-    if (PII_TEXT.has(key)) return `«скрыто, ${v.length} симв.»`;
-    if (PII_NUMBER.has(key) && /^\+?\d[\d\s()-]+$/.test(v) && v.replace(/\D/g, "").length >= 10) return maskPhone(v);
-    return v.replace(PHONE, (m) => maskPhone(m));
-  }
-  if (Array.isArray(v)) return v.map((x) => maskValue(key, x));
-  if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, maskValue(k, x)]));
-  return v;
-}
-
-/** Hide phone numbers and message texts in an API response (JSON or plain text). */
-export function maskPii(raw: string): string {
-  try {
-    return JSON.stringify(maskValue("", JSON.parse(raw)));
-  } catch {
-    return raw.replace(PHONE, (m) => maskPhone(m));
-  }
-}
-
 export function redact(text: string, secrets: string[]): string {
   let out = text;
   for (const s of secrets) if (s.length >= 8) out = out.split(s).join("***");
-  // any JWT-looking string
-  return out.replace(/eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]*/g, "eyJ…***");
+  return out;
 }
 
 export interface GuardResult {
@@ -217,25 +177,6 @@ export function access(p: Profile, method: string, entry: CatalogEntry | undefin
     return { allowed: false, reason: "метода нет в каталоге. Без описания вызываются только методы чтения; добавьте метод в ~/.exolve-api-mcp/catalog.local.json или включите allowUnknown в профиле." };
   }
   return { allowed: true };
-}
-
-/** Fields that hold credentials or secrets: hidden in every response, on every stand. */
-const SECRET = new Set(["password", "secret", "client_secret", "access_token", "refresh_token", "token", "api_key", "apikey", "private_key", "apifonica_token"]);
-
-/** Hide credentials in a JSON response. For Reveal* methods the `value` field is a secret too. */
-export function maskSecrets(raw: string, method: string): string {
-  const reveal = /\/Reveal[A-Za-z]*$/.test(method);
-  let data: unknown;
-  try { data = JSON.parse(raw); } catch { return raw; }
-  let hit = false;
-  const walk = (v: unknown, key: string): unknown => {
-    if (typeof v === "string" && (SECRET.has(key.toLowerCase()) || (reveal && key === "value"))) { hit = true; return `«скрыто: секрет, ${v.length} симв.»`; }
-    if (Array.isArray(v)) return v.map((x) => walk(x, key));
-    if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x, k)]));
-    return v;
-  };
-  const out = walk(data, "");
-  return hit ? JSON.stringify(out) : raw;
 }
 
 export function docsPath(): string {
