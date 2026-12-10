@@ -12,9 +12,10 @@ import { buildInternal, DEFAULT_EXCLUDE, routesFromGoFile, routesFromProtoDir, t
 import { crawlDocs, DOCS_ORIGIN, DOCS_ROOTS, fetchDocsPage, htmlToText, isDocsUrl, pageLinks, riskOf, updateIndex, type DocsFile } from "./docs.js";
 import {
   appNamesPath, banner, docsPath, internalPath, defaultConfigPath, explainFetchError, expandHome, loadCatalog, loadConfig, normalizeMethod, readAppNames, readToken, redact,
-  shortBanner, tokenInfo, withAppName, type Config,
+  shortBanner, tokenInfo, withAppName, type CatalogEntry, type Config,
 } from "./core.js";
 import { profileFetch } from "./net.js";
+import { mergeSchemas, schemaCache, type ResponseSchema } from "./humanize.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const VERSION: string = JSON.parse(readFileSync(join(here, "..", "package.json"), "utf8")).version;
@@ -134,8 +135,12 @@ if (args[0] === "update-catalog") {
       const existing = existsSync(internalFile) ? JSON.parse(readFileSync(internalFile, "utf8")).methods ?? {} : {};
       const exclude = [...DEFAULT_EXCLUDE, ...(opt("--exclude")?.split(",").filter(Boolean) ?? [])];
       const r = buildInternal(existing, documented, routes, exclude);
+      // Response schemas of every gateway route (documented ones too): readable enum meanings in answers.
+      const schemas = Object.fromEntries(routes.filter((x) => x.schema).map((x) => [x.path, x.schema]));
+      for (const e of Object.values(r.methods)) delete e.schema;
       mkdirSync(dirname(internalFile), { recursive: true });
-      writeFileSync(internalFile, JSON.stringify({ _note: "Undocumented gateway methods. Local only, never publish.", methods: r.methods }, null, 2) + "\n", { mode: 0o600 });
+      writeFileSync(internalFile, JSON.stringify({ _note: "Undocumented gateway methods and response schemas. Local only, never publish.", methods: r.methods, schemas }, null, 2) + "\n", { mode: 0o600 });
+      console.log(`Схем ответов из proto: ${Object.keys(schemas).length}.`);
       console.log(`Недокументированных методов: ${Object.keys(r.methods).length} → ${internalFile}. Добавлено: ${r.added.length}.`);
       if (r.added.length) console.log(`Новые (проверьте класс риска):\n  ${r.added.map((m) => `${r.methods[m].risk.padEnd(6)} ${m}`).join("\n  ")}`);
       if (r.gone.length) console.log(`Пропали из исходников (удалены из внутреннего каталога):\n  ${r.gone.join("\n  ")}`);
@@ -157,6 +162,12 @@ const locked = args.includes("--lock");
 const catalog = loadCatalog(join(here, "..", "catalog.public.json"));
 const filesDir = resolve(expandHome(cfg.filesDir ?? defaultFilesDir()));
 const logPath = join(homedir(), ".exolve-api-mcp", "calls.log");
+const docsSchema = schemaCache(undefined, fetchDocsPage);
+const protoSchemas: Record<string, ResponseSchema> = (() => {
+  try { return JSON.parse(readFileSync(internalPath(), "utf8")).schemas ?? {}; } catch { return {}; }
+})();
+const schemaFor = async (m: string, e: CatalogEntry | undefined) =>
+  mergeSchemas(protoSchemas[m] ?? e?.schema, e?.docUrl ? await docsSchema(m, e.docUrl) : undefined);
 const writeLog = (e: CallLogEntry) => {
   if (cfg.log === false) return;
   try { mkdirSync(dirname(logPath), { recursive: true }); appendFileSync(logPath, JSON.stringify(e) + "\n", { mode: 0o600 }); } catch { /* the log must never break a call */ }
@@ -279,17 +290,21 @@ server.tool(
 server.tool(
   "call_method",
   "Вызвать метод API на закреплённом профиле. Глагол берётся из каталога: POST с JSON-телом или GET (body уходит в строку запроса, только простые значения). " +
-    "Платные и опасные требуют confirm:true. files: {\"путь.в.теле\": \"имя файла\"} — подставить base64 файла из каталога файлов, например {\"file.content\": \"contacts.csv\"}.",
+    "Платные и опасные требуют confirm:true. files: {\"путь.в.теле\": \"имя файла\"} — подставить base64 файла из каталога файлов, например {\"file.content\": \"contacts.csv\"}. " +
+    "saveTo: \"имя.json\" — записать весь ответ в файл в каталоге файлов и не выводить его в сессию (для выгрузок с персональными данными). " +
+    "Коды в ответе (статусы, операторы, типы) заменяются словами из документации; raw: true — ответ как есть.",
   {
     method: z.string(),
     body: z.record(z.string(), z.unknown()).default({}),
     confirm: z.boolean().default(false),
     files: z.record(z.string(), z.string()).optional(),
+    saveTo: z.string().optional(),
+    raw: z.boolean().optional(),
   },
-  async ({ method, body, confirm, files }) => {
+  async ({ method, body, confirm, files, saveTo, raw }) => {
     const { profile, token, info } = cur();
     return text(await callMethod({
-      profile, profileName: current, token, info, catalog, method, body, confirm, files, filesDir, log: writeLog, fetch: profileFetch(profile),
+      profile, profileName: current, token, info, catalog, method, body, confirm, files, saveTo, raw, schemaFor, filesDir, log: writeLog, fetch: profileFetch(profile),
     }));
   },
 );

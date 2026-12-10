@@ -416,17 +416,27 @@
     "number/v1/GetFree": {
       "risk": "read",
       "docUrl": "https://exolve.ru/docs/ru/api-reference/numbering-api/getting-free-numbers/",
-      "http": "POST"
+      "http": "POST",
+      "note": "Без region_id возвращает пустой список, хотя в документации регион необязателен. Кабинет ищет с type_id 1104 (DEF), category_id 10000 (REGULAR), region_id 10230 (Москва). Если пусто, перебирайте регионы и категории из number/reference/v1/GetList: у категории свой type_id (DEF 10000, ABC 10001, 8-800 10002). На test 2026-12-10 номера были в Москве, Ростове и Санкт-Петербурге, 8-800 — нигде.",
+      "example": {
+        "type_id": 1104,
+        "category_id": 10000,
+        "region_id": 10230,
+        "limit": 10,
+        "random": true
+      }
     },
     "number/v1/Lock": {
       "risk": "write",
       "docUrl": "https://exolve.ru/docs/ru/api-reference/numbering-api/locking-number/",
-      "http": "POST"
+      "http": "POST",
+      "note": "Возвращает поле id (в документации Id); его передают в Unlock как uid и в Buy как reserve_uid."
     },
     "number/v1/SetAmdState": {
       "risk": "write",
       "docUrl": "https://exolve.ru/docs/ru/api-reference/numbering-api/setting-amd-state/",
-      "http": "POST"
+      "http": "POST",
+      "note": "Требует включённой услуги AMD в приложении, иначе 403."
     },
     "number/v1/SetCallForwarding": {
       "risk": "write",
@@ -446,7 +456,8 @@
     "number/v1/SetSpeechAnalyticsState": {
       "risk": "write",
       "docUrl": "https://exolve.ru/docs/ru/api-reference/speech-analytics-api/setting-speech-analytics-state/",
-      "http": "POST"
+      "http": "POST",
+      "note": "Требует включённой речевой аналитики в приложении, иначе 403."
     },
     "number/v1/Unlock": {
       "risk": "write",

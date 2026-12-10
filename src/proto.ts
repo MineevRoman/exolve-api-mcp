@@ -4,10 +4,12 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, join, relative } from "node:path";
 import type { CatalogEntry } from "./core.js";
+import type { ResponseSchema } from "./humanize.js";
+import { toRussian } from "./labels-ru.js";
 import { classifyRisk } from "./docs.js";
 
 export interface ProtoField { name: string; type: string; required: boolean; description: string }
-export interface Route { path: string; http: "GET" | "POST"; rpc?: string; request?: string; source: string; params?: ProtoField[] }
+export interface Route { path: string; http: "GET" | "POST"; rpc?: string; request?: string; response?: string; source: string; params?: ProtoField[]; schema?: ResponseSchema }
 
 /** Remove comments and blank out string contents so that braces inside them do not break nesting. Offsets are kept. */
 function mask(text: string): string {
@@ -45,12 +47,12 @@ const PATH = /^\/[a-z][a-z-]*(\/[A-Za-z0-9_-]+)*\/v\d+\/[A-Za-z0-9_]+$/;
 export function parseProtoRoutes(text: string, source: string): Route[] {
   const masked = mask(text);
   const out: Route[] = [];
-  for (const m of masked.matchAll(/\brpc\s+(\w+)\s*\(\s*(?:stream\s+)?([\w.]+)\s*\)\s*returns\s*\(\s*(?:stream\s+)?[\w.]+\s*\)\s*\{/g)) {
+  for (const m of masked.matchAll(/\brpc\s+(\w+)\s*\(\s*(?:stream\s+)?([\w.]+)\s*\)\s*returns\s*\(\s*(?:stream\s+)?([\w.]+)\s*\)\s*\{/g)) {
     const end = closing(masked, m.index! + m[0].length - 1);
     const body = text.slice(m.index!, end + 1);
     const http = /\b(post|get)\s*:\s*"([^"]+)"/.exec(body);
     if (!http || !PATH.test(http[2])) continue;
-    out.push({ path: http[2].slice(1), http: http[1] === "get" ? "GET" : "POST", rpc: m[1], request: m[2].split(".").pop(), source });
+    out.push({ path: http[2].slice(1), http: http[1] === "get" ? "GET" : "POST", rpc: m[1], request: m[2].split(".").pop(), response: m[3].split(".").pop(), source });
   }
   return out;
 }
@@ -95,6 +97,33 @@ export function parseProtoMessages(text: string): Record<string, ProtoField[]> {
   return out;
 }
 
+/** "ALPHA_NAME_STATUS_ACTIVE" in enum AlphaNameStatus → "active". */
+function enumValueLabel(enumName: string, value: string): string {
+  const prefix = enumName.replace(/([a-z0-9])([A-Z])/g, "$1_$2").toUpperCase() + "_";
+  const v = value.startsWith(prefix) ? value.slice(prefix.length) : value;
+  return v.toLowerCase().replace(/_/g, " ");
+}
+
+/** Enums with their meaning: the trailing or leading comment if there is one, otherwise the value name. */
+export function parseProtoEnums(text: string): Record<string, Record<string, string>> {
+  const masked = mask(text);
+  const out: Record<string, Record<string, string>> = {};
+  for (const m of masked.matchAll(/\benum\s+(\w+)\s*\{/g)) {
+    const open = m.index! + m[0].length - 1;
+    const body = text.slice(open + 1, closing(masked, open));
+    const values: Record<string, string> = {};
+    let pending = "";
+    for (const line of body.split("\n")) {
+      const v = /^\s*(\w+)\s*=\s*(-?\d+)[^;]*;\s*(?:\/\/\s*(.*))?$/.exec(line);
+      if (v) { values[v[2]] = (v[3] || pending || toRussian(enumValueLabel(m[1], v[1]))).trim(); pending = ""; continue; }
+      const c = /^\s*\/\/\s*(.*)$/.exec(line);
+      pending = c ? c[1] : "";
+    }
+    out[m[1]] = values;
+  }
+  return out;
+}
+
 /** Routes registered in gin: `.POST(\n "/messaging/v1/GetList"` and the like. */
 export function parseGinRoutes(text: string, source: string): Route[] {
   const out: Route[] = [];
@@ -123,18 +152,61 @@ export function sourceLabel(file: string): string {
   return basename(file);
 }
 
-/** All routes of the proto files under `dir`, with request fields resolved within the same directory tree. */
+/**
+ * All routes of the proto files under `dir`, with request fields resolved without mixing packages:
+ * the same file first, then the same directory, then the whole tree only when the message name is unique there.
+ * Names like CreateRequest repeat in every service, so a global lookup would give another service's fields.
+ */
 export function routesFromProtoDir(dir: string): Route[] {
   const files = walk(dir, ".proto");
-  const messages: Record<string, ProtoField[]> = {};
-  const routes: Route[] = [];
+  const byFile = new Map<string, Record<string, ProtoField[]>>();
+  const byDir = new Map<string, Record<string, ProtoField[][]>>();
+  const global: Record<string, ProtoField[][]> = {};
+  const enumsByFile = new Map<string, Record<string, Record<string, string>>>();
+  const enumsByDir = new Map<string, Record<string, Record<string, string>[]>>();
+  const enumsGlobal: Record<string, Record<string, string>[]> = {};
+  const routes: (Route & { file: string })[] = [];
   for (const f of files) {
     const text = readFileSync(f, "utf8");
-    Object.assign(messages, parseProtoMessages(text));
-    routes.push(...parseProtoRoutes(text, sourceLabel(f)));
+    const msgs = parseProtoMessages(text);
+    byFile.set(f, msgs);
+    const d = byDir.get(dirname(f)) ?? {};
+    for (const [n, fields] of Object.entries(msgs)) { (d[n] ??= []).push(fields); (global[n] ??= []).push(fields); }
+    byDir.set(dirname(f), d);
+    const ens = parseProtoEnums(text);
+    enumsByFile.set(f, ens);
+    const ed = enumsByDir.get(dirname(f)) ?? {};
+    for (const [n, v] of Object.entries(ens)) { (ed[n] ??= []).push(v); (enumsGlobal[n] ??= []).push(v); }
+    enumsByDir.set(dirname(f), ed);
+    routes.push(...parseProtoRoutes(text, sourceLabel(f)).map((r) => ({ ...r, file: f })));
   }
-  for (const r of routes) if (r.request && messages[r.request]) r.params = messages[r.request];
-  return routes;
+  const pick = <T>(file: string, n: string, inFile: Map<string, Record<string, T>>, inDir: Map<string, Record<string, T[]>>, all: Record<string, T[]>): T | undefined =>
+    inFile.get(file)?.[n] ?? (inDir.get(dirname(file))?.[n]?.length === 1 ? inDir.get(dirname(file))![n][0] : undefined) ?? (all[n]?.length === 1 ? all[n][0] : undefined);
+  const message = (file: string, n: string) => pick(file, n, byFile, byDir, global);
+  const enumOf = (file: string, n: string) => pick(file, n, enumsByFile, enumsByDir, enumsGlobal);
+  /** Response schema: the response message and every message and enum reachable from it. */
+  const schemaFor = (file: string, response: string): ResponseSchema | undefined => {
+    const root = message(file, response);
+    if (!root) return undefined;
+    const schema: ResponseSchema = { root: root.map((f) => ({ name: f.name, type: f.type })), messages: {}, enums: {} };
+    const queue = root.map((f) => f.type);
+    const seen = new Set<string>();
+    while (queue.length) {
+      const t = queue.shift()!.replace(/^repeated /, "").split(".").pop()!;
+      if (seen.has(t)) continue;
+      seen.add(t);
+      const en = enumOf(file, t);
+      if (en) { schema.enums[t] = en; continue; }
+      const msg = message(file, t);
+      if (msg) { schema.messages[t] = msg.map((f) => ({ name: f.name, type: f.type })); queue.push(...msg.map((f) => f.type)); }
+    }
+    return Object.keys(schema.enums).length ? schema : undefined;
+  };
+  return routes.map(({ file, ...r }) => {
+    const params = r.request === undefined ? undefined : message(file, r.request);
+    const schema = r.response ? schemaFor(file, r.response) : undefined;
+    return { ...r, ...(params ? { params } : {}), ...(schema ? { schema } : {}) };
+  });
 }
 
 export function routesFromGoFile(file: string): Route[] {
@@ -145,7 +217,7 @@ export function routesFromGoFile(file: string): Route[] {
 export const DEFAULT_EXCLUDE = [
   "manager/", "migrate/", "example/", "portal/", "customer/", "robot/", "scenario/", "script/", "variable/", "ml/",
   "agent/", "bots/", "bot/", "keyword/", "account/", "client/", "contact/", "note/", "organization/", "pipeline/",
-  "tag/", "task/", "api/", "v1/",
+  "tag/", "task/", "api/", "v1/", "delivery/",
 ];
 
 /** Source files of back-office gateways: their routes may look like client paths but are not client API. */
@@ -174,10 +246,12 @@ export function buildInternal(
       risk: classifyRisk(r.path), undocumented: true, source: r.source,
       ...(r.http === "GET" ? { http: "GET" as const } : {}),
       ...(r.params?.length ? { params: r.params } : {}),
+      ...(r.schema ? { schema: r.schema } : {}),
     };
     const manual = Object.fromEntries(MANUAL.filter((k) => prev?.[k] !== undefined).map((k) => [k, prev![k]]));
     const params = prev?.verified && prev.params ? prev.params : generated.params ?? prev?.params;
-    methods[r.path] = { ...generated, ...manual, ...(params ? { params } : {}), source: prev?.source && !existing[r.path] ? prev.source : r.source };
+    const schema = generated.schema ?? prev?.schema;
+    methods[r.path] = { ...generated, ...manual, ...(params ? { params } : {}), ...(schema ? { schema } : {}), source: prev?.source && !existing[r.path] ? prev.source : r.source };
     if (!existing[r.path] && !added.includes(r.path)) added.push(r.path);
   }
   const gone = Object.keys(existing).filter((m) => !methods[m]);
