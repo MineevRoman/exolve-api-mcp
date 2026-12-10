@@ -1,41 +1,326 @@
 {
-  "_note": "Methods of the public Exolve API. Verify against https://docs.exolve.ru before publishing. risk: read | write | paid",
+  "_note": "Index of the documented public Exolve API: verb, risk, documentation link. Built by `update-catalog`; hand-written fields are kept. Undocumented methods live in the local internal catalog and are never shipped. risk: read | write | paid | danger",
   "methods": {
-    "messaging/v1/SendSMS": {
+    "application/v1/GetList": {
+      "risk": "read",
+      "description": "List applications.",
+      "example": {},
+      "auth": "web"
+    },
+    "branded-call/v1/GetInfo": {
+      "risk": "read",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/branded-call-api/getting-info/"
+    },
+    "branded-call/v1/GetList": {
+      "risk": "read",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/branded-call-api/getting-list/"
+    },
+    "call/v1/GetInfo": {
+      "risk": "read",
+      "description": "Call info.",
+      "example": {},
+      "http": "POST",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/voice-api/getting-info/"
+    },
+    "call/v1/MakeCallback": {
       "risk": "paid",
-      "description": "Send an SMS.",
-      "example": {
-        "number": "SENDER",
-        "destination": "79990000000",
-        "text": "test"
-      }
+      "description": "Make a callback call.",
+      "example": {},
+      "http": "POST",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/callback-api/making-callback/"
+    },
+    "call/v1/MakeVoiceMessage": {
+      "risk": "paid",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/voice-api/making-voice-message/",
+      "http": "POST",
+      "note": "С tts вызов проходит без service_id (test 2026-12-10)."
+    },
+    "callback/v1/Create": {
+      "risk": "write",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/callback-api/creating-callback/",
+      "http": "POST"
+    },
+    "callback/v1/Delete": {
+      "risk": "write",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/callback-api/deleting-callback/",
+      "http": "POST"
+    },
+    "callback/v1/GetInfo": {
+      "risk": "read",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/callback-api/getting-callback-info/",
+      "http": "POST"
+    },
+    "callback/v1/GetList": {
+      "risk": "read",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/callback-api/getting-callback-list/",
+      "http": "POST"
+    },
+    "callback/v1/Update": {
+      "risk": "write",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/callback-api/updating-callback/",
+      "http": "POST"
+    },
+    "campaign/v1/Create": {
+      "risk": "paid",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/campaign-api/creating-campaign/",
+      "http": "POST"
+    },
+    "campaign/v1/CreateCallListFromFile": {
+      "risk": "write",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/campaign-api/creating-call-list-from-file/",
+      "http": "POST"
+    },
+    "campaign/v1/DeleteFile": {
+      "risk": "write",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/campaign-api/deleting-file/",
+      "http": "POST"
+    },
+    "campaign/v1/DownloadFileError": {
+      "risk": "read",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/campaign-api/downloading-file-error/",
+      "http": "POST"
+    },
+    "campaign/v1/DownloadFileTemplate": {
+      "risk": "read",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/campaign-api/downloading-file-template/",
+      "http": "POST"
+    },
+    "campaign/v1/GetCallList": {
+      "risk": "read",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/campaign-api/getting-call-list/",
+      "http": "POST"
+    },
+    "campaign/v1/GetFileInfo": {
+      "risk": "read",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/campaign-api/getting-file-info/",
+      "http": "POST"
+    },
+    "campaign/v1/GetHistory": {
+      "risk": "read",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/campaign-api/getting-history/",
+      "http": "POST"
+    },
+    "campaign/v1/GetInfo": {
+      "risk": "read",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/campaign-api/getting-info/",
+      "http": "POST"
+    },
+    "campaign/v1/GetList": {
+      "risk": "read",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/campaign-api/getting-list/",
+      "http": "POST"
+    },
+    "campaign/v1/Update": {
+      "risk": "write",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/campaign-api/updating-campaign/",
+      "http": "POST"
+    },
+    "campaign/v1/UploadContactFile": {
+      "risk": "write",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/campaign-api/uploading-contact-file/",
+      "http": "POST"
+    },
+    "carousel/v1/Create": {
+      "risk": "write",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/carousel-api/creating-carousel/",
+      "http": "POST"
+    },
+    "carousel/v1/Delete": {
+      "risk": "write",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/carousel-api/deleting-carousel/",
+      "http": "POST"
+    },
+    "carousel/v1/GetInfo": {
+      "risk": "read",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/carousel-api/getting-carousel-info/",
+      "http": "POST"
+    },
+    "carousel/v1/GetList": {
+      "risk": "read",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/carousel-api/getting-carousel-list/",
+      "http": "POST"
+    },
+    "carousel/v1/Update": {
+      "risk": "write",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/carousel-api/updating-carousel/",
+      "http": "POST",
+      "note": "number_pool должен содержать от 2 номеров (test 2026-12-10)."
+    },
+    "finance/v1/GetBalance": {
+      "risk": "read",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/finance-api/getting-balance/",
+      "http": "POST"
+    },
+    "hlr/v1/GenerateActivityScoreReport": {
+      "risk": "paid",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/hlr-api/generating-activity-score-report/",
+      "http": "POST",
+      "note": "Поле numbers (не number, как в таблице): base64 списка номеров через CRLF. На test первая строка пропускается как заголовок: файл из одного номера даёт «at least one number is required». Base64 из примера документации невалиден."
+    },
+    "hlr/v1/GenerateBestCallTimeReport": {
+      "risk": "paid",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/hlr-api/generating-best-call-time-report/",
+      "http": "POST",
+      "note": "Поле numbers: base64 списка номеров через CRLF; первая строка пропускается как заголовок (test 2026-12-10)."
+    },
+    "hlr/v1/GetActivityScore": {
+      "risk": "paid",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/hlr-api/getting-activity-score/",
+      "http": "POST"
+    },
+    "hlr/v1/GetBaseNumberInfo": {
+      "risk": "paid",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/hlr-api/getting-base-number-info/",
+      "http": "POST"
+    },
+    "hlr/v1/GetBestCallTime": {
+      "risk": "paid",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/hlr-api/getting-best-call-time/",
+      "http": "POST"
+    },
+    "hlr/v1/GetBestSmsTime": {
+      "risk": "paid",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/hlr-api/getting-best-sms-time/",
+      "http": "POST"
+    },
+    "hlr/v1/GetHLRListReport": {
+      "risk": "paid",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/hlr-api/getting-hlr-list-report/",
+      "http": "POST"
+    },
+    "hlr/v1/GetHLRReport": {
+      "risk": "paid",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/hlr-api/getting-hlr-report/",
+      "http": "POST"
+    },
+    "hlr/v1/GetLastDateActivity": {
+      "risk": "paid",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/hlr-api/getting-last-date-activity/",
+      "http": "POST"
+    },
+    "hlr/v1/GetSimStatus": {
+      "risk": "paid",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/hlr-api/getting-sim-status/",
+      "http": "POST"
+    },
+    "hlr/v2/GetActivityScore": {
+      "risk": "paid",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/hlr-api/getting-activity-score/",
+      "http": "POST"
+    },
+    "list/blacklist/v1/Add": {
+      "risk": "write",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/blacklist-api/adding-to-blacklist/",
+      "http": "POST"
+    },
+    "list/blacklist/v1/Check": {
+      "risk": "read",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/blacklist-api/checking-blacklist/",
+      "http": "POST"
+    },
+    "list/blacklist/v1/Delete": {
+      "risk": "write",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/blacklist-api/deleting-from-blacklist/",
+      "http": "POST"
+    },
+    "list/blacklist/v1/DeleteAll": {
+      "risk": "danger",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/blacklist-api/deleting-all-from-blacklist/",
+      "http": "POST"
+    },
+    "list/blacklist/v1/DeletePrompt": {
+      "risk": "write",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/blacklist-api/deleting-prompt/",
+      "http": "POST"
+    },
+    "list/blacklist/v1/GetList": {
+      "risk": "read",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/blacklist-api/getting-blacklist/",
+      "http": "POST"
+    },
+    "list/blacklist/v1/GetPrompt": {
+      "risk": "read",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/blacklist-api/getting-prompt/",
+      "http": "POST"
+    },
+    "list/blacklist/v1/SetPrompt": {
+      "risk": "write",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/blacklist-api/setting-prompt/",
+      "http": "POST"
+    },
+    "media/v1/Delete": {
+      "risk": "write",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/media-api/deleting-audio/",
+      "http": "POST"
+    },
+    "media/v1/Download": {
+      "risk": "read",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/media-api/downloading-audio/",
+      "http": "POST",
+      "note": "На test 2026-12-10 отвечает 500 «error DownloadFile from files api»."
+    },
+    "media/v1/GetInfo": {
+      "risk": "read",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/media-api/getting-info/",
+      "http": "POST"
+    },
+    "media/v1/GetList": {
+      "risk": "read",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/media-api/getting-list/",
+      "http": "POST"
+    },
+    "media/v1/Synthesize": {
+      "risk": "paid",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/media-api/synthesizing/",
+      "http": "POST"
+    },
+    "media/v1/SynthesizeAndSave": {
+      "risk": "paid",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/media-api/synthesizing-and-saving/",
+      "http": "POST"
+    },
+    "media/v1/Update": {
+      "risk": "write",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/media-api/updating-audio/",
+      "http": "POST",
+      "note": "На test 2026-12-10 отвечает 500 «error UpdateFile in fs», но изменение применяется."
+    },
+    "media/v1/Upload": {
+      "risk": "write",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/media-api/uploading-audio/",
+      "http": "POST"
+    },
+    "messaging/v1/CheckTemplate": {
+      "risk": "read",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/sms-api/checking-templates/",
+      "http": "POST"
+    },
+    "messaging/v1/CreateTemplate": {
+      "risk": "paid",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/sms-api/creating-template/",
+      "http": "POST",
+      "note": "Платно (абонплата за шаблон у оператора). На test 2026-12-10 работает формат из примера: \"template_category\": [{\"template_category_type\": 1, \"operators\": [1]}], а не поля из таблицы параметров."
+    },
+    "messaging/v1/GetAlphaNames": {
+      "risk": "read",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/sms-api/getting-alpha-names/",
+      "http": "POST"
+    },
+    "messaging/v1/GetCount": {
+      "risk": "read",
+      "description": "Count messages.",
+      "example": {},
+      "http": "POST",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/sms-api/getting-messages-count/"
     },
     "messaging/v1/GetList": {
       "risk": "read",
       "description": "List messages.",
       "example": {
         "limit": 10
-      }
-    },
-    "messaging/v1/GetCount": {
-      "risk": "read",
-      "description": "Count messages.",
-      "example": {}
-    },
-    "call/v1/MakeCallback": {
-      "risk": "paid",
-      "description": "Make a callback call.",
-      "example": {}
-    },
-    "call/v1/GetInfo": {
-      "risk": "read",
-      "description": "Call info.",
-      "example": {}
-    },
-    "application/v1/GetList": {
-      "risk": "read",
-      "description": "List applications.",
-      "example": {}
+      },
+      "http": "POST",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/sms-api/getting-messages-list/"
     },
     "messaging/v1/GetMessagingSettings": {
       "risk": "read",
@@ -49,11 +334,265 @@
       "description": "Receiver regions.",
       "example": {}
     },
+    "messaging/v1/GetTemplate": {
+      "risk": "read",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/sms-api/getting-template/",
+      "http": "POST"
+    },
+    "messaging/v1/GetTemplates": {
+      "risk": "read",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/sms-api/getting-templates/",
+      "http": "POST"
+    },
     "messaging/v1/GetTerminationResourceStates": {
       "risk": "read",
       "http": "GET",
       "description": "Termination resource states (may need extra rights).",
-      "example": {}
+      "example": {},
+      "note": "Принимает только токен личного кабинета, с API-ключом приложения отвечает 401.",
+      "auth": "web"
+    },
+    "messaging/v1/SendMessage": {
+      "risk": "paid",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/sms-api/sending-message/",
+      "http": "POST"
+    },
+    "messaging/v1/SendSMS": {
+      "risk": "paid",
+      "description": "Send an SMS.",
+      "example": {
+        "number": "SENDER",
+        "destination": "79990000000",
+        "text": "test"
+      },
+      "http": "POST",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/sms-api/sending-sms/"
+    },
+    "number/customer/v1/GetInfo": {
+      "risk": "read",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/numbering-api/purchased-number/",
+      "http": "POST"
+    },
+    "number/customer/v1/GetList": {
+      "risk": "read",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/numbering-api/getting-purchsed-numbers/",
+      "http": "POST"
+    },
+    "number/customer/v1/GetSIPList": {
+      "risk": "read",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/sip-api/getting-sip-list/",
+      "http": "POST"
+    },
+    "number/customer/v1/GetStaticList": {
+      "risk": "read",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/static-api/getting-static-list/",
+      "http": "POST"
+    },
+    "number/reference/v1/GetList": {
+      "risk": "read",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/numbering-api/reference/",
+      "http": "POST"
+    },
+    "number/v1/Buy": {
+      "risk": "paid",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/numbering-api/buying-number/",
+      "http": "POST"
+    },
+    "number/v1/Delete": {
+      "risk": "write",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/numbering-api/deleting-number/",
+      "http": "POST"
+    },
+    "number/v1/DeleteCallForwarding": {
+      "risk": "write",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/numbering-api/deleting-call-forwarding/",
+      "http": "POST"
+    },
+    "number/v1/GetAttributes": {
+      "risk": "read",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/numbering-api/getting-number-attributes/",
+      "http": "POST"
+    },
+    "number/v1/GetFree": {
+      "risk": "read",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/numbering-api/getting-free-numbers/",
+      "http": "POST"
+    },
+    "number/v1/Lock": {
+      "risk": "write",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/numbering-api/locking-number/",
+      "http": "POST"
+    },
+    "number/v1/SetAmdState": {
+      "risk": "write",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/numbering-api/setting-amd-state/",
+      "http": "POST"
+    },
+    "number/v1/SetCallForwarding": {
+      "risk": "write",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/numbering-api/call-forwarding/",
+      "http": "POST"
+    },
+    "number/v1/SetCallRecordState": {
+      "risk": "write",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/call-record-api/setting-call-record/",
+      "http": "POST"
+    },
+    "number/v1/SetCallTranscribationState": {
+      "risk": "write",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/call-transcribation-api/setting-transcribation-state/",
+      "http": "POST"
+    },
+    "number/v1/SetSpeechAnalyticsState": {
+      "risk": "write",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/speech-analytics-api/setting-speech-analytics-state/",
+      "http": "POST"
+    },
+    "number/v1/Unlock": {
+      "risk": "write",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/numbering-api/unlocking-number/",
+      "http": "POST"
+    },
+    "push/v1/AddSipDevicePushToken": {
+      "risk": "write",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/push-api/adding-sip-device-push-token/",
+      "http": "POST"
+    },
+    "push/v1/DeleteSipDevicePushToken": {
+      "risk": "write",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/push-api/deleting-sip-device-push-token/",
+      "http": "POST"
+    },
+    "push/v1/GetDeviceList": {
+      "risk": "read",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/push-api/getting-device-list/",
+      "http": "POST"
+    },
+    "sip/v1/ChangePassword": {
+      "risk": "danger",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/sip-api/changing-password/",
+      "http": "POST"
+    },
+    "sip/v1/Create": {
+      "risk": "write",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/sip-api/creating-sip/",
+      "http": "POST",
+      "timeoutMs": 60000,
+      "note": "На test 2026-12-10 ответ занимал больше 15 с."
+    },
+    "sip/v1/Delete": {
+      "risk": "write",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/sip-api/deleting-sip/",
+      "http": "POST"
+    },
+    "sip/v1/GetAttributes": {
+      "risk": "read",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/sip-api/getting-sip-attributes/",
+      "http": "POST"
+    },
+    "sip/v1/GetFees": {
+      "risk": "read",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/sip-api/getting-sip-fees/",
+      "http": "POST"
+    },
+    "sip/v1/SetCallRecordState": {
+      "risk": "write",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/call-record-api/setting-call-record-sip/",
+      "http": "POST"
+    },
+    "sip/v1/SetDisplayNumber": {
+      "risk": "write",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/sip-api/setting-display-number/",
+      "http": "POST"
+    },
+    "static-ip/v1/Create": {
+      "risk": "write",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/static-api/creating-static-ip/"
+    },
+    "static-ip/v1/Delete": {
+      "risk": "write",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/static-api/deleting-static-ip/"
+    },
+    "static-ip/v1/GetAttributes": {
+      "risk": "read",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/static-api/getting-attributes-static-ip/"
+    },
+    "static-ip/v1/Update": {
+      "risk": "write",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/static-api/updating-static-ip/"
+    },
+    "statistics/call-history/v2/GetInfo": {
+      "risk": "read",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/statistics-api/getting-call-info/"
+    },
+    "statistics/call-history/v2/GetList": {
+      "risk": "read",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/statistics-api/call-history/"
+    },
+    "statistics/call-record/v1/GetInfo": {
+      "risk": "read",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/call-record-api/getting-info-call-record/"
+    },
+    "statistics/call-record/v1/GetSpeechAnalytic": {
+      "risk": "read",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/speech-analytics-api/getting-speech-analytic/"
+    },
+    "statistics/call-record/v1/GetSpeechAnalyticsList": {
+      "risk": "read",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/speech-analytics-api/getting-speech-analytics-list/"
+    },
+    "statistics/call-record/v1/GetTranscribation": {
+      "risk": "read",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/call-transcribation-api/getting-transcribation/"
+    },
+    "statistics/call-record/v1/GetTranscribationsList": {
+      "risk": "read",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/call-transcribation-api/getting-transcribations-list/"
+    },
+    "statistics/hlr/v1/GetHLRListActivityScore": {
+      "risk": "read",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/statistics-api/getting-hlr-list-activity-score/",
+      "http": "POST"
+    },
+    "statistics/hlr/v1/GetHLRListAggregation": {
+      "risk": "read",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/statistics-api/getting-hlr-list-aggregation/",
+      "http": "POST"
+    },
+    "statistics/hlr/v1/GetHLRListBaseNumberInfo": {
+      "risk": "read",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/statistics-api/getting-hlr-list-base-number-info/",
+      "http": "POST"
+    },
+    "statistics/hlr/v1/GetHLRListBestCallTime": {
+      "risk": "read",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/statistics-api/getting-hlr-list-best-call-time/",
+      "http": "POST"
+    },
+    "statistics/hlr/v1/GetHLRListBestSmsTime": {
+      "risk": "read",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/statistics-api/getting-hlr-list-best-sms-time/",
+      "http": "POST"
+    },
+    "voice-message/v1/Create": {
+      "risk": "write",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/voice-api/creating-voice-message/"
+    },
+    "voice-message/v1/Delete": {
+      "risk": "write",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/voice-api/deleting-voice-message/"
+    },
+    "voice-message/v1/GetInfo": {
+      "risk": "read",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/voice-api/getting-voice-message-info/"
+    },
+    "voice-message/v1/GetList": {
+      "risk": "read",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/voice-api/getting-voice-message-list/"
+    },
+    "voice-message/v1/Update": {
+      "risk": "write",
+      "docUrl": "https://exolve.ru/docs/ru/api-reference/voice-api/updating-voice-message/"
     }
   }
 }

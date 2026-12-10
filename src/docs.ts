@@ -1,5 +1,6 @@
-// Public Exolve documentation: crawl it on the user's machine and turn method pages into catalog entries.
-// Nothing from the documentation is shipped in the repository; `sync-docs` builds a local file.
+// Public Exolve documentation. The package ships only an index (method → verb, risk, page link) built by the
+// maintainer with `update-catalog`; the agent reads the page itself with read_docs when it needs details.
+// `sync-docs` (optional) caches descriptions and parameters on the user's machine.
 import type { CatalogEntry, Risk } from "./core.js";
 
 export const DOCS_ORIGIN = "https://exolve.ru";
@@ -40,18 +41,34 @@ export function htmlToText(html: string): string {
 
 /** Paid methods: they send traffic, buy resources or run billable lookups. Everything else that is not a getter is "write". */
 const PAID = [
-  /^messaging\/v1\/Send(SMS|Message)$/,
-  /^call\/v1\/Make[A-Za-z]+$/,
+  /\/Send[A-Za-z0-9_]*$/,
+  /\/Make[A-Za-z0-9_]*$/,
   /^number\/v1\/Buy$/,
   /^hlr\/v\d+\/(Get|Generate)[A-Za-z]+$/,
   /^campaign\/v1\/Create$/,
   /^media\/v1\/Synthesize(AndSave)?$/,
 ];
 const READ = /\/(Get[A-Za-z]*|Check[A-Za-z]*|Download[A-Za-z]*)$/;
+/** Methods that reset credentials, reveal secrets, issue tokens or delete everything at once. */
+const DANGER = [
+  /\/Reveal[A-Za-z]*$/,
+  /\/Reset[A-Za-z]*$/,
+  /\/ChangePassword$/,
+  /\/Generate[A-Za-z]*Credentials$/,
+  /\/DeleteAll$/,
+  /^application\/v\d+\/[A-Za-z]*Token$/,
+  /^tokenapi\//,
+];
 
 export function classifyRisk(path: string): Risk {
+  if (DANGER.some((re) => re.test(path))) return "danger";
   if (PAID.some((re) => re.test(path))) return "paid";
   return READ.test(path) ? "read" : "write";
+}
+
+/** Risk of a call: the catalog entry if any, otherwise the name heuristic (an unknown Send* must not pass as write). */
+export function riskOf(catalog: Record<string, CatalogEntry>, method: string): Risk {
+  return catalog[method]?.risk ?? classifyRisk(method);
 }
 
 const tryJson = (s?: string): unknown => {
@@ -62,13 +79,19 @@ const tryJson = (s?: string): unknown => {
 /** Parse an api-reference method page. Overview pages (many endpoints) return nothing. */
 export function parseMethodPage(html: string, url: string): Record<string, DocEntry> {
   const art = article(html);
-  const eps = [...decode(art.replace(/<[^>]+>/g, " ")).matchAll(/(POST|GET):\s*https:\/\/api\.exolve\.ru\/([A-Za-z0-9_/]+)/g)];
+  const eps = [...decode(art.replace(/<[^>]+>/g, " ")).matchAll(/(POST|GET):\s*https:\/\/api\.exolve\.ru\/([A-Za-z0-9_/-]+)/g)];
   const endpoints = new Map<string, "GET" | "POST">();
   for (const e of eps) {
     const p = e[2].replace(/\/{2,}/g, "/");
-    if (/^[a-z]+(\/[A-Za-z0-9_]+)*\/v\d+\/[A-Za-z0-9_]+$/.test(p)) endpoints.set(p, e[1] as "GET" | "POST");
+    if (/^[a-z][a-z-]*(\/[A-Za-z0-9_-]+)*\/v\d+\/[A-Za-z0-9_]+$/.test(p)) endpoints.set(p, e[1] as "GET" | "POST");
   }
-  if (endpoints.size === 0 || endpoints.size > 2) return {};
+  if (endpoints.size === 0) return {};
+  if (endpoints.size > 2) {
+    // Overview page with many methods: keep only the pointers, the agent reads the page itself.
+    const out: Record<string, DocEntry> = {};
+    for (const [path, http] of endpoints) out[path] = { risk: classifyRisk(path), http, docUrl: url };
+    return out;
+  }
 
   const parts = art.split(/(?=<h[23][^>]*>)/);
   const heading = (p: string) => inline((p.match(/<h[23][^>]*>([\s\S]*?)<\/h[23]>/) ?? ["", ""])[1]);
@@ -117,6 +140,40 @@ export function parseGuide(html: string, url: string): Guide {
   };
 }
 
+/** Links from a documentation page to other documentation pages, absolute and without duplicates. */
+export function pageLinks(html: string, max = 80): string[] {
+  const out = new Set<string>();
+  for (const m of article(html).matchAll(/href="(\/docs\/[^"#?]*)"/g)) {
+    out.add(DOCS_ORIGIN + (m[1].endsWith("/") ? m[1] : m[1] + "/"));
+    if (out.size >= max) break;
+  }
+  return [...out];
+}
+
+export interface IndexUpdate { methods: Record<string, CatalogEntry>; added: string[]; gone: string[] }
+
+/**
+ * Maintainer step before a release: add methods found in the documentation to the shipped index
+ * (verb, heuristic risk, link) without touching anything already written by hand. Methods that disappeared
+ * from the documentation are reported, never deleted.
+ */
+export function updateIndex(existing: Record<string, CatalogEntry>, docs: Record<string, DocEntry>): IndexUpdate {
+  const methods: Record<string, CatalogEntry> = {};
+  const added: string[] = [];
+  for (const [m, e] of Object.entries(existing)) {
+    const d = docs[m];
+    methods[m] = d ? { ...e, http: e.http ?? d.http, docUrl: e.docUrl ?? d.docUrl } : e;
+  }
+  for (const [m, d] of Object.entries(docs)) {
+    if (methods[m]) continue;
+    methods[m] = { risk: d.risk, ...(d.http === "GET" ? { http: "GET" as const } : {}), ...(d.docUrl ? { docUrl: d.docUrl } : {}) };
+    added.push(m);
+  }
+  const gone = Object.keys(existing).filter((m) => !docs[m] && existing[m].docUrl);
+  const sorted = Object.fromEntries(Object.keys(methods).sort().map((k) => [k, methods[k]]));
+  return { methods: sorted, added: added.sort(), gone: gone.sort() };
+}
+
 /** Only pages of the public documentation may be fetched. */
 export function isDocsUrl(u: string): boolean {
   try {
@@ -132,8 +189,18 @@ export async function fetchDocsPage(url: string): Promise<string> {
   return r.text();
 }
 
+export interface CrawlOptions {
+  log?: (s: string) => void;
+  /** Stop after this many pages (protects exolve.ru and the user from a runaway crawl). */
+  maxPages?: number;
+  /** Pause between requests, ms. */
+  delayMs?: number;
+  fetchPage?: (url: string) => Promise<string>;
+}
+
 /** Breadth-first crawl of the API reference and the instructions. */
-export async function crawlDocs(log: (s: string) => void = () => {}): Promise<DocsFile> {
+export async function crawlDocs(opts: CrawlOptions = {}): Promise<DocsFile> {
+  const { log = () => {}, maxPages = 400, delayMs = 150, fetchPage = fetchDocsPage } = opts;
   const seen = new Set<string>();
   const queue = [...DOCS_ROOTS];
   const methods: Record<string, DocEntry> = {};
@@ -141,10 +208,12 @@ export async function crawlDocs(log: (s: string) => void = () => {}): Promise<Do
   while (queue.length) {
     const p = queue.shift()!;
     if (seen.has(p)) continue;
+    if (seen.size >= maxPages) { log(`достигнут предел ${maxPages} страниц, обход остановлен`); break; }
     seen.add(p);
     const url = DOCS_ORIGIN + p;
     let html: string;
-    try { html = await fetchDocsPage(url); } catch (e) { log(`пропуск ${p}: ${(e as Error).message}`); continue; }
+    if (delayMs > 0 && seen.size > 1) await new Promise((r) => setTimeout(r, delayMs));
+    try { html = await fetchPage(url); } catch (e) { log(`пропуск ${p}: ${(e as Error).message}`); continue; }
     if (p.startsWith("/docs/ru/api-reference/")) Object.assign(methods, parseMethodPage(html, url));
     else if (p !== "/docs/ru/instructions/") guides.push(parseGuide(html, url));
     for (const m of html.matchAll(/href="(\/docs\/ru\/(?:api-reference|instructions)\/[^"#?]*)"/g)) {

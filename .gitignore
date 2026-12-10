@@ -6,3 +6,4 @@ dist/
 .env.*
 *.local.json
 .exolve-api-mcp*
+*.internal.json
