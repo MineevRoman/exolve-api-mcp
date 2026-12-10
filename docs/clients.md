@@ -10,6 +10,14 @@ claude mcp add --scope user exolve-api -- exolve-api-mcp
 claude mcp add --scope user exolve-api -- npx -y exolve-api-mcp
 ```
 
+Если нужны переменные окружения, имя сервера пишется **до** `-e`: параметр `-e` принимает несколько значений и иначе «съест» имя.
+
+```sh
+claude mcp add --scope user exolve-api -e EXOLVE_ALLOW_PROD=1 -- exolve-api-mcp
+```
+
+Для внутреннего стенда с самоподписанным сертификатом удобнее задать `caFile` в профиле, чем `NODE_EXTRA_CA_CERTS` в каждом клиенте: см. [Установка и настройка](setup.md#конфиг).
+
 Чтобы стенд был виден при старте сессии, добавьте хук в `~/.claude/settings.json`:
 
 ```json
@@ -45,3 +53,13 @@ command = "exolve-api-mcp"
 ## Другие клиенты MCP
 
 Сервер работает по stdio: команда `exolve-api-mcp` (или `npx -y exolve-api-mcp`), без аргументов. Параметры запуска — в [Установке и настройке](setup.md#параметры-запуска).
+
+Некоторые клиенты запускают сервер с урезанным окружением. Например, клиент из MCP SDK по умолчанию не передаёт `NODE_EXTRA_CA_CERTS`. Ещё одна причина пользоваться `caFile`.
+
+## Работа с продом
+
+Для сессии, где нужен только прод, запускайте отдельный экземпляр, который нельзя переключить:
+
+```sh
+claude mcp add --scope user exolve-prod -- exolve-api-mcp --profile prod --lock
+```
